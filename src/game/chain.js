@@ -87,7 +87,7 @@ export class Chain {
       if (c.walls && cause !== 'eaten') { c.walls--; this.events.push({ type: 'crack', id: c.id }); continue }
       c.doom = 0.085 + Math.abs(j - from) * 0.034; c.cause = cause; c.depth = depth; n++
     }
-    if (n) this.events.push({ type: 'quorum', n, depth, cause, kind: this.links[a].kind })
+    if (n) this.events.push({ type: 'quorum', n, depth, cause, kind: this.links[a].kind, s: (this.links[a].s + this.links[b].s) / 2 })
     return n
   }
   /** One cell alone is taken out: stung, eaten. */

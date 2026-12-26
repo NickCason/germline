@@ -1,5 +1,9 @@
 node_modules
 dist
+preview/
+shots/
+old-src/
+local/
 *.local
 .DS_Store
-*.tsbuildinfo
+scratch*

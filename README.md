@@ -1,60 +1,41 @@
 # Germline
 
-A personal, ad-free take on the play loop of the mobile game *Cell Survivor*:
-a segmented virus train crawls down a winding track toward your cell, and you
-shoot it apart before the head reaches your membrane.
+Two lines of descent on one microscope slide. One of them is yours.
 
-Play it at **https://nickcason.github.io/germline/** — on iPhone, open it in
-Safari and use *Share → Add to Home Screen* for the full-screen app. It works
-offline once installed; progress is saved on the device (Settings has a backup
-code for moving it between devices).
+**Play it: https://nickcason.github.io/germline/** (it can be put on the home screen of a phone and works without a connection)
 
-## How a run works
+A living chain of cells winds towards your egg. Tap one of its cells and it turns into the kind you have loaded; three alike in a row burst. The gap pulls everything in front of it back, and nothing else holds it. Where the ends that meet are alike, it goes on.
 
-- The train is a virus head pulling 100+ segments, each with its own HP. Front
-  segments are soft, the tail is brutal.
-- The tail is pushed forward constantly. Every segment you kill yanks the front
-  of the train backwards to close the gap — that is the only thing holding the
-  head back.
-- Teal chest segments open a pick of three upgrade cards; gold chests roll
-  better rarities. Cards add weapons (cotton swab, acupuncture, bubbles, snot,
-  meteors, towers, scalpels…) or boost the ones you have.
-- Clear 100% to win. Reach the membrane and you can revive (3 per run), which knocks
-  the train far back down the track.
+- **Your egg divides** after every chain you hold, and you decide what the new cell becomes: a stinger, cilia, an eater, light, ink. What you have built is what you see.
+- **The others adapt.** Each chain descends from the cells of the one before that outlived their neighbours. Nothing in the code knows how you play; whoever uses stingers a lot will meet slime.
+- **What gets in stays in.** If the head gets through, you lose cells. But from then on your line knows its kind.
+- **After ten generations it hatches:** a young jellyfish, shaped by what you chose. It lays the next egg, and the line goes on.
 
-- **Aim:** auto mode tracks the front of the train; flip the crosshair button
-  to manual and touch anywhere on the train to target it (release to lock on).
-- **Picks:** 6 rerolls per run, and each reroll on the same chest rolls rarer
-  cards; 2 "take all 3" per run; 3 revives per run.
-- **Power-ups** (borrowed from Zuma/Luxor): segments light up with Freeze,
-  Reverse, Bomb, Lightning, Rapid fire or a coin bag. Pop them before they fade.
-- **Evolutions** (Survivor.io style): upgrade a weapon enough while owning its
-  partner and a one-time legendary transformation appears.
-- **Devil's bargains** (Archero style): gold chests sometimes offer a big boon
-  with a catch.
-- **Costumes:** seven looks for the hero, each with a perk and its own
-  ultimate, charged by kills and fired from the HUD.
+Nothing is bought, nothing is rolled again, nobody is revived.
 
-Between runs, coins buy hero stats and shards level up weapons. Weapon levels
-3 and 6 add that weapon's epic and legendary cards to the chest pool. Clearing
-a chapter unlocks the next one, a new weapon, and hard mode for that chapter.
-Endless mode opens after chapter 2: the train never ends, chase a best score.
+It began as a clone of a game that only existed in an advertisement. This is what it was meant to be.
 
-All audio (music and effects) is synthesized in the browser, with separate
-toggles and volumes in Settings and on/off switches in the pause menu.
+## How it works
 
-## Development
+- **The rules** are plain JavaScript without picture or sound (`src/game/`): the groove (`path.js`), the chain as a row of masses with rubber joints, so that a closing gap runs through it as a wave (`chain.js`), inheritance and selection (`strain.js`), your cells (`brood.js`), and what happens when (`run.js`).
+- **The balance is measured.** Three players made of code (`bot.js`) play dozens of lines: `node tools/players.mjs`. A beginner's line ends around the seventh generation, a decent player hatches four times in ten, a sharp one three times in four. Whoever does nothing loses at once. The other line grows more vigorous where it is beaten far out, and less where it gets through.
+- **It really adapts.** `node tools/adapt.mjs` plays the same player with one kind of organ only and counts which genes spread, compared with a line bred without selection.
+- **The picture** is WebGL 2 without libraries (`src/render/`): every cell is a shape worked out in its shader, the water is a small fluid simulation that carries dust and colour, light spills in six steps. On a weak card the picture gets coarser before it gets slower, and sharp again when there is time (`src/pace.js`).
+- **The sound** is made on the spot (`src/sound/`): every kind has its note, every step of a reaction climbs, and all of it is taken from the chord that is just sounding.
+- No server, no accounts, nothing is sent anywhere. About 40 kB of code and one typeface.
 
-```sh
+## Running it
+
+```
 npm install
-npm run dev      # vite dev server
-npm test         # unit tests
-npm run sim      # balance report: a bot plays chapters at a few power levels
-npm run build    # production build into dist/
+npm run dev        # http://127.0.0.1:5340, no build step
+npm test
+npm run players    # how far the players made of code come
+npm run build      # into dist/
 ```
 
-Pushing to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`.
+## What is true
 
-The simulation (`src/game`) is deterministic and has no DOM dependencies, so
-the same code runs in the browser and in the headless balance simulator
-(`src/sim`).
+That about eight per cent of the human genome is what is left of retroviruses (International Human Genome Sequencing Consortium, [Nature 409, 2001](https://doi.org/10.1038/35057062)); that a protein which helps to build the placenta was once a virus's (Mi and others, [Nature 403, 2000](https://doi.org/10.1038/35001608)); that bacteria keep pieces of viruses to know them again (Barrangou and others, [Science 315, 2007](https://doi.org/10.1126/science.1138140)); that small RNAs made from old intruders guard the germline of animals (Brennecke and others, [Cell 128, 2007](https://doi.org/10.1016/j.cell.2007.01.043)); and that a virus is on its way into the germline of koalas now (Tarlinton and others, [Nature 442, 2006](https://doi.org/10.1038/nature04841)). The six kinds of the chain are real freshwater organisms. That they would travel in one chain behind a virus is not true, and neither is the rest.
+
+Typeface: [Literata](https://github.com/googlefonts/literata), SIL Open Font License.

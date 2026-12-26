@@ -1,0 +1,5 @@
+// Goes through a hatching by hand and on into the next round. node tools/next.mjs
+import { browser, watchdog, quiet } from './browser.mjs'
+const dog = watchdog(60), b = await browser(), p = await b.newPage({ viewport: { width: 1600, height: 900 } }); quiet(p); await p.goto('http://127.0.0.1:5340/'); await p.waitForFunction('window.app && app.slide.t > .2')
+await p.evaluate(process.argv[2]); await p.waitForTimeout(9000); await p.screenshot({ path: 'shots/nx-0.png' }); await p.getByRole('button', { name: 'Raise its egg' }).click(); await p.waitForTimeout(4500); await p.screenshot({ path: 'shots/nx-1.png' })
+console.log(await p.evaluate(() => JSON.stringify({ gen: app.run.gen, state: app.run.state, organs: app.run.brood.cells.map((c) => c.organ), knows: app.run.brood.knows, n: app.run.chains.map((c) => c.links.length), kin: app.slide.kin.length, family: JSON.parse(localStorage['germline.family']).map((f) => f.name), says: document.getElementById('caption').innerText }))); await b.close(); clearTimeout(dog)

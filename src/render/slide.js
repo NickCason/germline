@@ -3,17 +3,22 @@ import { Program, texture, target, bind, QUAD } from '../gl/gl.js'
 import { Fluid } from './fluid.js'
 import * as S from './shaders.js'
 import { EGG } from '../game/path.js'
+import { Medusa } from './medusa.js'
 
 const ORGAN = ['plain', 'gland', 'sting', 'cilia', 'eater', 'light', 'drum', 'nerve', 'ink', 'jelly']
 export const KIND = [[0.42, 1, 0.1], [1, 0.46, 0.055], [0.07, 0.78, 1], [1, 0.13, 0.3], [0.46, 0.27, 1], [0.7, 0.78, 0.86]]
-const CELLS = 400, BITS = 1400, THREADS = 24, DUST = 48
+const CELLS = 400, BITS = 1400, THREADS = 1200, DUST = 48
+// Every generation lies on another part of the slide, in another light: from the blue of the first to the gold in which it hatches.
+const LIGHT = [[0.85, 1.0, 1.15], [0.75, 1.15, 1.05], [0.8, 1.3, 0.8], [1.2, 1.2, 0.62], [1.55, 1.0, 0.55], [1.7, 0.78, 0.62], [1.5, 0.7, 1.05], [1.0, 0.75, 1.6], [0.7, 0.95, 1.8], [1.9, 1.35, 0.6]], GRAIN = [0.21, 0.17, 0.26, 0.2, 0.31, 0.16, 0.24, 0.35, 0.19, 0.14]
 const { min, max, abs, sin, cos, atan2, hypot, PI, exp, random } = Math, mix = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => min(b, max(a, x))
 
 export class Slide {
   constructor(gl, canvas) {
-    Object.assign(this, { gl, canvas, t: 0, bits: [], threads: [], shake: 0, flash: [0, 0, 0], beat: 0, iris: { x: 0.5, y: 0.5, r: 0.02, soft: 0.004, to: 2.2 }, gaze: [0, 0], eye: { x: 0, y: 0, k: 1 }, want: null, eggAt: [0, 0], eggNow: [0, 0], fear: 0, shown: 0, cells: new Float32Array(CELLS * 16), small: new Float32Array(BITS * 8), lines: new Float32Array(THREADS * 8), aim: 0, spikes: 26, dim: 1 })
+    Object.assign(this, { gl, canvas, t: 0, bits: [], threads: [], shake: 0, flash: [0, 0, 0], beat: 0, iris: { x: 0.5, y: 0.5, r: 0.02, soft: 0.004, to: 2.2 }, gaze: [0, 0], eye: { x: 0, y: 0, k: 1 }, want: null, eggAt: [0, 0], eggNow: [0, 0], tint: [...LIGHT[0]], grain: GRAIN[0], fear: 0, shown: 0, cells: new Float32Array(CELLS * 16), small: new Float32Array(BITS * 8), lines: new Float32Array(THREADS * 8), aim: 0, spikes: 26, dim: 1 })
     const P = (v, f, n) => new Program(gl, v, f, n)
-    this.p = { cell: P(S.CELL_V, S.CELL_F, 'cell'), head: P(S.HEAD_V, S.HEAD_F, 'head'), egg: P(S.EGG_V, S.EGG_F, 'egg'), bit: P(S.BIT_V, S.BIT_F, 'bit'), thread: P(S.THREAD_V, S.THREAD_F, 'thread'), deep: P(QUAD, S.DEEP_F, 'deep'), way: P(S.WAY_V, S.WAY_F, 'way'), dustStep: P(QUAD, S.DUST_STEP_F, 'dustStep'), dust: P(S.DUST_V, S.DUST_F, 'dust'), down: P(QUAD, S.DOWN_F, 'down'), up: P(QUAD, S.UP_F, 'up'), last: P(QUAD, S.LAST_F, 'last') }
+    this.p = { cell: P(S.CELL_V, S.CELL_F, 'cell'), head: P(S.HEAD_V, S.HEAD_F, 'head'), egg: P(S.EGG_V, S.EGG_F, 'egg'), bit: P(S.BIT_V, S.BIT_F, 'bit'), thread: P(S.THREAD_V, S.THREAD_F, 'thread'), deep: P(QUAD, S.DEEP_F, 'deep'), way: P(S.WAY_V, S.WAY_F, 'way'), dustStep: P(QUAD, S.DUST_STEP_F, 'dustStep'), dust: P(S.DUST_V, S.DUST_F, 'dust'), down: P(QUAD, S.DOWN_F, 'down'), up: P(QUAD, S.UP_F, 'up'), last: P(QUAD, S.LAST_F, 'last'), copy: P(QUAD, S.COPY_F, 'copy'), strand: P(S.THREAD_V, S.STRAND_F, 'strand'), medusa: Medusa.program(gl) }
+    this.kin = [] // those who hatched before: they drift far below, out of focus
+    this.child = null // the one that is hatching now
     this.fluid = new Fluid(gl)
     this.none = gl.createVertexArray()
     this.vCell = this._vao(this.cells.byteLength, [4, 4, 4, 4], 1); this.vBit = this._vao(this.small.byteLength, [4, 4], 1); this.vLine = this._vao(this.lines.byteLength, [4, 4], 1)
@@ -31,17 +36,17 @@ export class Slide {
   /** The window: its size in pixels, and the whole of it in cells: W, H, and where its middle lies seen from the egg. */
   shape(w, h, field) {
     const { gl } = this
-    if (this.hdr) { for (const x of [this.hdr, ...this.low, ...this.high]) (gl.deleteTexture(x.t.t), gl.deleteFramebuffer(x.f.f)) }
+    if (this.hdr) { for (const x of [this.hdr, this.far, ...this.low, ...this.high]) (gl.deleteTexture(x.t.t), gl.deleteFramebuffer(x.f.f)) }
     this.w = w; this.h = h; this.field = field
     const make = (w, h, f) => { const t = texture(gl, w, h, f, { linear: true }); return { t, f: target(gl, [t]) } }
-    this.hdr = make(w, h, 'rgba16f'); this.low = []; this.high = []
+    this.hdr = make(w, h, 'rgba16f'); this.low = []; this.high = []; this.far = make(Math.ceil(w / 3), Math.ceil(h / 3), 'r11f')       // the empty water is soft: a third of the size will do
     let a = w, b = h
-    for (let i = 0; i < 6 && min(a, b) > 12; i++) { a = max(2, a >> 1); b = max(2, b >> 1); this.low.push(make(a, b, 'r11f')); if (i) this.high.push(make(a << 0, b << 0, 'r11f')) }
+    for (let i = 0; i < 6 && min(a, b) > 12; i++) { a = max(2, a >> 1); b = max(2, b >> 1); this.low.push(make(a, b, 'r11f')) }
     this.high = this.low.slice(0, -1).map((l) => make(l.t.w, l.t.h, 'r11f'))
     this.fluid.shape(field.W, field.H, 6.5)
     this.fluid.box = [(-(field.ox || 0) * 2) / field.W, (-(field.oy || 0) * 2) / field.H, 2 / field.W, 2 / field.H]
     this.home = { x: field.ox || 0, y: field.oy || 0, k: 1 }; this.eye = { ...this.home }
-    this.ways = null
+    this.of = null // the groove has to be laid anew
   }
   /** From a place on the screen (0..1) to a place in the field. */
   under(u, v) { const { W, H } = this.field, c = this.eye; return [((u - 0.5) * W) / c.k + c.x, ((v - 0.5) * H) / c.k + c.y] }
@@ -92,6 +97,14 @@ export class Slide {
       else if (e.type === 'grown') { this.beat = 1 }
       else if (e.type === 'clear') { this.flash = [0.03, 0.035, 0.04] }
     }
+  }
+
+  hatchBurst() {
+    this.flash = [0.16, 0.15, 0.12]; this.shake = 0.9
+    for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283, v = 6 + random() * 5; this.bit(cos(a) * EGG, sin(a) * EGG, { vx: cos(a) * v, vy: sin(a) * v, a, va: (random() - 0.5) * 6, size: 0.6 + random() * 0.4, grow: 0.3, kind: 5, sort: 1, life: 0.9 + random() * 0.7, drag: 3 }) }
+    for (let i = 0; i < 90; i++) { const a = random() * 6.283, v = 2 + random() * 10; this.bit(cos(a) * random() * EGG, sin(a) * random() * EGG, { vx: cos(a) * v, vy: sin(a) * v, size: 0.06 + random() * 0.14, kind: random() < 0.5 ? 1 : 5, sort: 2, life: 1 + random() * 1.6, drag: 2.4 }) }
+    for (const C of [[0.9, 0.75, 0.5], [0.4, 0.7, 0.9]]) this.fluid.stir((random() - 0.5) * 2, (random() - 0.5) * 2, 1.8, { out: 9, whirl: 5, stain: C.map((c) => c * 0.9) })
+    this.bit(0, 0, { size: 5, kind: -1, sort: 3, life: 0.8 })
   }
 
   // -------------------------------------------------- one picture
@@ -160,6 +173,12 @@ export class Slide {
     this.threads = this.threads.filter((h) => (h.t += dt) < 0.42)
     for (const h of this.threads) if (z < THREADS) this.lines.set([h.x, h.y, h.X, h.Y, clamp(h.t / 0.07), clamp((h.t - 0.1) / 0.32), 1, h.eat ? 0.45 : 0.75], z++ * 8)
 
+    // ---- those who have hatched
+    const medusae = this.child ? [...this.kin, this.child] : this.kin
+    for (const j of medusae) { if (j.far) { const e = 1 - exp(-dt * 0.7); j.sharp += (0 - j.sharp) * e; j.bright += (0.085 - j.bright) * e; j.size += (6.4 - j.size) * e } j.step(dt, this.fluid, j === this.child) }
+    let y0 = z
+    for (const j of medusae) for (const l of j.lines()) if (z < THREADS) this.lines.set([...l.slice(0, 5), l[5], l[6], j === this.child ? 1 : 0.2], z++ * 8)
+
     // ---- water and dust
     if (!quiet) this._breathe(run, dt)
     this.fluid.step(min(dt, 1 / 30))
@@ -168,12 +187,18 @@ export class Slide {
     bind(gl, this.dustF[1]); p.dustStep.use({ uP: this.dust[0], uV: F.v.t[0], uUnit: [1 / W, 1 / H], uDt: dt, uT: t % 97 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); this.dust.reverse(); this.dustF.reverse()
 
     // ---- the picture
-    bind(gl, this.hdr.f)
-    p.deep.use(common).set({ uDye: F.dye.t[0], uV: F.v.t[0], uField: [W, H, field.ox || 0, field.oy || 0], uEye: [ex, ey, E.k], uGaze: this.gaze }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    const step = (run.gen - 1) % 10
+    for (let i = 0; i < 3; i++) this.tint[i] += (LIGHT[step][i] * (1 + this.fear * [0.9, -0.1, -0.25][i]) - this.tint[i]) * (1 - exp(-dt * 0.8))
+    this.grain += (GRAIN[step] - this.grain) * (1 - exp(-dt * 0.25))
+    bind(gl, this.far.f)
+    p.deep.use(common).set({ uDye: F.dye.t[0], uV: F.v.t[0], uField: [W, H, field.ox || 0, field.oy || 0], uEye: [ex, ey, E.k], uGaze: this.gaze, uTint: this.tint, uGrain: this.grain }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    bind(gl, this.hdr.f); p.copy.use({ uS: this.far.t }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    if (this.kin.length) { for (const j of this.kin) j.draw(gl, p.medusa, common) }
     this.ways.forEach((w, i) => { const c = run.chains[i]; gl.bindVertexArray(w.vao); p.way.use(common).set({ uWay: [c.path.length, c.links.length ? c.head.s : c.path.length + 9, this.fear, this.shown] }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, w.n) })
     gl.bindVertexArray(this.none)
-    this._egg(run, common)
+    if (!this.gone) this._egg(run, common)
+    if (this.child) this.child.draw(gl, p.medusa, common)
     if (buds) for (const b of buds) this._bud(b, common)
     if (n) { gl.bindVertexArray(this.vCell.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vCell.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, n * 16); p.cell.use(common); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n) }
     gl.bindVertexArray(this.none)
@@ -186,7 +211,11 @@ export class Slide {
     }
     gl.blendFunc(gl.ONE, gl.ONE)
     if (m) { gl.bindVertexArray(this.vBit.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vBit.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Q, 0, m * 8); p.bit.use(common); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, m) }
-    if (z) { gl.bindVertexArray(this.vLine.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vLine.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.lines, 0, z * 8); p.thread.use(common); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, z) }
+    if (z) {
+      gl.bindVertexArray(this.vLine.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vLine.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.lines, 0, z * 8)
+      if (y0) { p.thread.use(common); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, y0) }
+      if (z > y0) { for (let i = 0; i < 2; i++) gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, y0 * 32 + i * 16); p.strand.use(common); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, z - y0); for (let i = 0; i < 2; i++) gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16) }
+    }
     gl.bindVertexArray(this.none)
     p.dust.use(common).set({ uP: this.dust[0], uField: [W, H, field.ox || 0, field.oy || 0] }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, DUST * DUST)
     if (tokens) this._tokens(tokens, common)

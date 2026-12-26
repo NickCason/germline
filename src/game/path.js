@@ -53,9 +53,9 @@ function plan(W, H, pitch, arms = 1) {
 }
 
 /** One groove, or two that wind into each other. They all end at the egg in the middle, (0, 0). */
-export function grooves({ W, H, pitch }, seed = 1, arms = 1) {
+export function grooves({ W, H, pitch }, seed = 1, arms = 1, above = false) {
   const rng = new Rng(seed), { across, S, stop, round } = plan(W, H, pitch, arms), upright = H > W, out = []
-  const fx = rng.chance(0.5) ? 1 : -1, fy = rng.chance(0.5) ? 1 : -1, bendy = 0.36, p = [0, 1, 2, 3].map(() => rng.range(0, 6.28)), kx = 2.2 / W, ky = 2.2 / H
+  const fx = rng.chance(0.5) ? 1 : -1, fy = rng.chance(0.5) || above || upright ? 1 : -1, bendy = 0.36, p = [0, 1, 2, 3].map(() => rng.range(0, 6.28)), kx = 2.2 / W, ky = 2.2 / H
   const bend = (x, y) => [x + bendy * (Math.sin(y * ky * 3.1 + p[0]) + 0.5 * Math.sin(x * kx * 4 + p[1])), y + bendy * (Math.sin(x * kx * 3.4 + p[2]) + 0.5 * Math.sin(y * ky * 4 + p[3])) * 0.8]
   for (let arm = 0; arm < arms; arm++) {
     const pts = []

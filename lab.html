@@ -12,5 +12,7 @@ slide.shape(c.width, c.height, F); slide.iris.r = 2.2
 window.organs = (l) => l.forEach((o) => run.brood.add(o, 1))
 /** Lets s seconds go by, in even steps, with a picture for each; the bot plays or not. */
 window.go = (s, play = true, look = null) => { for (let i = 0; i < s * 60; i++) { if (play) bot.step(1 / 60); run.step(1 / 60); const e = run.heard(); slide.feel(run, e); const f = run.flights[0]; if (f) { const l = run.chains[f.lane].links.find((l) => l.id === f.id); if (l?.vis) slide.aim = Math.atan2(l.vis.y, l.vis.x) } slide.draw(run, 1 / 60, { look }) } gl.finish(); return { gen: run.gen, state: run.state, n: run.chains.map((c) => c.links.length), err: gl.getError() } }
+import { Medusa } from './src/render/medusa.js'
+window.hatch = (o) => { slide.child = new Medusa(o); slide.gone = true; slide.iris.r = 2.2; run.chains.forEach((c) => c.links.splice(0)); run.state = 'hatched' }
 window.READY = true
 </script></html>

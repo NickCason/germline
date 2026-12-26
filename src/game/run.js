@@ -8,15 +8,23 @@ import { Brood, ORGANS } from './brood.js'
 export const HATCH = 10 // generations until it hatches
 export const BITE = 12 // of those who pour in, every so many cost a cell
 /** What generation g is up against: how many cells, how many kinds, how far they roll in at once, how long the head would then take for the whole way if nobody did anything, how many chains. */
-export function plan(g) {
-  const past = Math.max(0, g - HATCH)
+export function plan(gen) {
+  const step = ((gen - 1) % HATCH) + 1, round = Math.floor((gen - 1) / HATCH), g = step + round * 3   // after each hatching it begins again, not quite so gently
   return {
-    cells: Math.round(TUNE.cells + TUNE.more * g + past * 4),
+    step, round,
+    cells: Math.round(TUNE.cells + TUNE.more * g),
     kinds: TUNE.kinds[Math.min(g, TUNE.kinds.length) - 1],
     rush: Math.min(0.62, TUNE.rush + 0.012 * g),
     cross: Math.max(34, TUNE.slow * Math.pow(TUNE.faster, g - 1)),
-    arms: [5, 7, 8, 10].includes(g) || (g > 10 && g % 3 > 0) ? 2 : 1
+    arms: [5, 7, 8, 10].includes(step) || (round > 0 && step === 3) ? 2 : 1
   }
+}
+/** What lies in the egg of one that has hatched: a new beginning, but it has something of its mother, and it remembers. */
+export function heir(old) {
+  const b = new Brood(), many = Object.keys(ORGANS).filter((o) => o !== 'plain' && o !== 'gland' && old.has(o)).sort((a, c) => old.has(c) - old.has(a))
+  if (many[0]) b.add(many[0], 0)
+  for (const k of Object.keys(old.knows).sort((a, c) => old.knows[c] - old.knows[a]).slice(0, 2)) b.knows[k] = 1
+  return b
 }
 /** Found with tools/players.mjs: how far three players made of code come. slow: seconds to the egg at first; faster: each generation; spur: how strongly the other line answers to being beaten far out. */
 export const TUNE = { cells: 46, more: 11, rush: 0.45, slow: 70, faster: 0.955, twin: 0.85, alike: 0.12, kinds: [3, 4, 5, 5, 5, 5, 6], spur: 0.3 }
@@ -27,7 +35,7 @@ export class Run {
     Object.assign(this, { seed, field, gen, brood: brood || new Brood(), strain: strain || new Strain(this.rng), events: [], state: 'chain', t: 0, flights: [], burst: 0, best: 0, tags: 0, reload: 0, count: 0 })
     this.start()
   }
-  grooves() { return grooves(this.field, this.seed * 31 + this.gen, this.plan.arms) }
+  grooves() { return grooves(this.field, this.seed * 31 + this.gen, this.plan.arms, this.gen < 2) }
   say(type, o = {}) { this.events.push({ type, ...o }) }
 
   // -------------------------------------------------- generations
@@ -154,7 +162,7 @@ export class Run {
     this.strain.vigour = Math.max(0.8, Math.min(2.4, this.strain.vigour * (held ? 1 + TUNE.spur * Math.max(-0.35, (0.82 - this.far) / 0.4) : 0.88)))
     this._reckon()
     this.say('clear', { gen: this.gen, held })
-    if (held || this.gen === HATCH) this._divide()
+    if (held || this.gen % HATCH === 0) this._divide()
     else this.state = 'healing'                                                    // no new cell this time: it has to close the wound
   }
   /** The head is through. One cell is lost at once, and what is left of the chain pours in after it: every so many cost another. What got in is remembered. */
@@ -176,8 +184,8 @@ export class Run {
   /** After something got in: on to the next generation. */
   go() { if (this.state === 'healing') { this.gen++; this.start() } }
   _divide() {
-    if (this.gen === HATCH) { this.state = 'hatched'; this.say('hatched'); return }
-    this.offer = this.brood.offer(this.rng, this.gen)
+    if (this.gen % HATCH === 0) { this.state = 'hatched'; this.say('hatched'); return }
+    this.offer = this.brood.offer(this.rng, this.plan.step)
     this.state = 'divide'
     this.say('divide', { offer: this.offer })
   }

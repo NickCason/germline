@@ -1,0 +1,9 @@
+// The mouse over a good spot: what is promised, and then what happens after the click. node tools/hover.mjs [w] [h]
+import { browser, watchdog, quiet } from './browser.mjs'
+const [w = 1600, h = 900] = process.argv.slice(2).map(Number), dog = watchdog(60), b = await browser(), p = await b.newPage({ viewport: { width: w, height: h } }); quiet(p); await p.goto('http://127.0.0.1:5340/'); await p.waitForFunction('window.app && app.slide.t > .2')
+await p.mouse.move(w / 2, h / 2 + 120); await p.mouse.down(); await p.mouse.up(); await p.evaluate(() => { app.run.gen = 3; app.run.start() }); await p.waitForFunction('!app.run.chains[0].rolling', null, { timeout: 12000 }); await p.waitForTimeout(600)
+const spot = () => p.evaluate(() => { let best = null; for (const c of app.run.chains) c.links.forEach((l, i) => { if (l.s < 6) return; const f = app.run.foresee(c.lane, i), n = f.flat().length; if (n && l.vis && (!best || n > best.n)) { const [u, v] = app.slide.over(l.vis.x, l.vis.y); best = { n, steps: f.length, x: u * innerWidth, y: v * innerHeight, id: l.id, now: app.run.now } } }); return best })
+let s = await spot(); console.log(JSON.stringify(s)); await p.mouse.move(s.x, s.y); await p.waitForTimeout(260); s = await spot(); await p.mouse.move(s.x, s.y); await p.waitForTimeout(160)
+const clip = { x: Math.max(0, Math.min(w - 760, s.x - 380)), y: Math.max(0, Math.min(h - 430, s.y - 215)), width: 760, height: 430 }; await p.screenshot({ path: 'shots/hover-0.png', clip })
+const before = await p.evaluate('app.run.burst'); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(420); await p.screenshot({ path: 'shots/hover-1.png', clip }); await p.waitForTimeout(1500)
+console.log('burst', (await p.evaluate('app.run.burst')) - before, 'caption:', await p.evaluate(() => document.getElementById('caption').innerText)); await b.close(); clearTimeout(dog)

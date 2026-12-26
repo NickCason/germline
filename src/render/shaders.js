@@ -212,19 +212,23 @@ void main(){float s=float(gl_VertexID>>1),e=float(gl_VertexID&1)*2.-1.;vec2 d=a.
 export const THREAD_F = `${COMMON}in vec2 q;flat in vec4 vB;flat in float vL;out vec4 o;
 void main(){float s=q.x/vL,w=.10*sin(q.x*3.+uT*30.)*sin(s*3.1416)*vB.y;float d=abs(q.y-w);vec3 C=vec3(vB.z,vB.w,.6);o=vec4(mix(C,vec3(1.),.4)*(gauss(d,.022+uPx*.7)*1.6+gauss(d,.12)*.25)*(1.-vB.y)*step(s,vB.x),0.);}`
 
+/** One piece of a trailing thread of a medusa. b: how far along, brightness, warmth, sharpness */
+export const STRAND_F = `${COMMON}in vec2 q;flat in vec4 vB;flat in float vL;out vec4 o;
+void main(){float w=mix(.10,.013,vB.w)+uPx*.6,d=gauss(q.y,w),b=.5+.5*pow(.5+.5*sin(q.x*40.+vB.x*60.),6.);o=vec4(vec3(1.,mix(.55,.92,vB.z),mix(.50,1.,vB.z))*d*(.12+.34*vB.x)*b*vB.y,0.);}`
+
 // ---------------------------------------------------------------- the empty water, and what lies in it out of focus
 
-export const DEEP_F = `${COMMON}uniform sampler2D uDye,uV;uniform vec4 uField;uniform vec3 uEye;uniform vec2 uGaze;in vec2 vUv;out vec4 o;
+export const DEEP_F = `${COMMON}uniform sampler2D uDye,uV;uniform vec4 uField;uniform vec3 uEye,uTint;uniform vec2 uGaze;uniform float uGrain;in vec2 vUv;out vec4 o;
 void main(){
   vec2 p=(vUv-.5)*uField.xy*vec2(1.,-1.)/uEye.z+uEye.xy,duv=(p-uField.zw)/uField.xy+.5;p*=mix(1.,uEye.z,.35);float rr=length(p/uField.xy)*2.;
   vec2 far=p*.16+uGaze*.35,b=vec2(fbm(far*1.1+3.),fbm(far*1.1+17.));
   float mist=fbm(far*1.7+b*1.6+uT*.008),mist2=fbm(p*.42-b*2.+uT*.012+9.);
   vec3 c=vec3(.0014,.0024,.0038)*(.4+1.9*mist*mist)+vec3(.0040,.0028,.0016)*mist2*mist2*mist2;
   // tissue of something larger, far below the plane in focus
-  {vec2 g=p*.21+uGaze*.2+.35*b,i=floor(g),f=g-i;float m=9.,m2=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 k=vec2(float(x),float(y)),h=vec2(hash(i+k),hash(i+k+7.3));h=.5+.36*sin(uT*.05+TAU*h);float d=length(k+h-f);if(d<m){m2=m;m=d;}else if(d<m2)m2=d;}
+  {vec2 g=p*uGrain+uGaze*.2+.35*b,i=floor(g),f=g-i;float m=9.,m2=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 k=vec2(float(x),float(y)),h=vec2(hash(i+k),hash(i+k+7.3));h=.5+.36*sin(uT*.05+TAU*h);float d=length(k+h-f);if(d<m){m2=m;m=d;}else if(d<m2)m2=d;}
    c+=vec3(.0030,.0058,.0078)*gauss(m2-m,.12)*(.2+1.3*mist*mist)+vec3(.0040,.0032,.0018)*gauss(m,.16)*.5;}
   vec4 d=texture(uDye,duv);vec2 v=texture(uV,duv).xy;
-  c+=d.rgb*(.16+.30*d.rgb)+vec3(.004,.007,.009)*min(length(v)*.10,1.);
+  c*=uTint;c+=d.rgb*(.16+.30*d.rgb)+vec3(.004,.007,.009)*min(length(v)*.10,1.);
   o=vec4(c,1.);
 }`
 
@@ -234,7 +238,7 @@ export const WAY_F = `${COMMON}uniform vec4 uWay;in vec3 v;out vec4 o;    // v: 
 void main(){float s=v.y,a=abs(v.x),n=fbm(vec2(s*.8,v.x*1.5)),e=gauss(a-.80,.10)*(.45+.8*n),in_=smoothstep(.95,.6,a),ahead=smoothstep(uWay.y-1.,uWay.y+2.,s),near=smoothstep(uWay.x-26.,uWay.x,s);
   float film=pow(fbm(vec2(s*1.6,v.x*2.2+7.)),2.)*in_;vec3 c=vec3(.35,.50,.58)*(e*.021+film*.005)*mix(.35,1.,ahead);
   float pulse=gauss(fract(s*.055-uT*.35)-.5,.16);c+=mix(vec3(.45,.60,.66),vec3(1.,.28,.12),near*uWay.z)*(e*.035+in_*.006)*pulse*ahead*(.6+2.6*near*uWay.z);
-  o=vec4(c*uWay.w,0.);}`
+  o=vec4(c*uWay.w*smoothstep(uWay.x-.6,uWay.x-3.2,s),0.);}`
 
 /** Dust, carried by the water. Each grain has its own depth; out of focus it is a disc. */
 export const DUST_STEP_F = `uniform sampler2D uP,uV;uniform vec2 uUnit;uniform float uDt,uT;in vec2 vUv;layout(location=0) out vec4 o;
@@ -253,6 +257,8 @@ void main(){vec2 e=1./vec2(textureSize(uS,0));vec3 a=texture(uS,vUv+e*vec2(-1.,-
   if(uFirst>.5){vec4 w=1./(1.+vec4(max(a.r,max(a.g,a.b)),max(b.r,max(b.g,b.b)),max(c.r,max(c.g,c.b)),max(d.r,max(d.g,d.b))));s=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));}else s=(a+b+c+d)*.125+m*.5;o=vec4(s,1.);}`
 export const UP_F = `uniform sampler2D uS,uB;uniform float uK;in vec2 vUv;out vec4 o;
 void main(){vec2 e=1./vec2(textureSize(uB,0));vec3 s=texture(uB,vUv).rgb*4.;s+=(texture(uB,vUv+vec2(e.x,0.)).rgb+texture(uB,vUv-vec2(e.x,0.)).rgb+texture(uB,vUv+vec2(0.,e.y)).rgb+texture(uB,vUv-vec2(0.,e.y)).rgb)*2.;s+=texture(uB,vUv+e).rgb+texture(uB,vUv-e).rgb+texture(uB,vUv+vec2(e.x,-e.y)).rgb+texture(uB,vUv+vec2(-e.x,e.y)).rgb;o=vec4(texture(uS,vUv).rgb+s/16.*uK,1.);}`
+/** Four looks a little apart: no trace of the coarser pixels. */
+export const COPY_F = `uniform sampler2D uS;in vec2 vUv;out vec4 o;void main(){vec2 e=.75/vec2(textureSize(uS,0));o=vec4(.25*(texture(uS,vUv+vec2(e.x,.4*e.y)).rgb+texture(uS,vUv+vec2(-.4*e.x,e.y)).rgb+texture(uS,vUv+vec2(-e.x,-.4*e.y)).rgb+texture(uS,vUv+vec2(.4*e.x,-e.y)).rgb),1.);}`
 export const LAST_F = `uniform sampler2D uS,uB;uniform vec4 uIris;uniform vec3 uFlash;uniform float uT,uAsp,uDim;in vec2 vUv;out vec4 o;     // uIris: middle, radius, softness of the field stop
 void main(){
   vec2 p=vUv-.5,e=p*dot(p,p)*.0055;vec3 c=vec3(texture(uS,vUv-e).r,texture(uS,vUv).g,texture(uS,vUv+e).b)+vec3(texture(uB,vUv-e*2.).r,texture(uB,vUv).g,texture(uB,vUv+e*2.).b)*.17;
