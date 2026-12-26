@@ -6,7 +6,6 @@ import { Strain } from './strain.js'
 import { Brood, ORGANS } from './brood.js'
 
 export const HATCH = 10 // generations until it hatches
-export const BITE = 12 // of those who pour in, every so many cost a cell
 /** What generation g is up against: how many cells, how many kinds, how far they roll in at once, how long the head would then take for the whole way if nobody did anything, how many chains. */
 export function plan(gen) {
   const step = ((gen - 1) % HATCH) + 1, round = Math.floor((gen - 1) / HATCH), g = step + round * 3   // after each hatching it begins again, not quite so gently
@@ -26,8 +25,9 @@ export function heir(old) {
   for (const k of Object.keys(old.knows).sort((a, c) => old.knows[c] - old.knows[a]).slice(0, 2)) b.knows[k] = 1
   return b
 }
-/** Found with tools/players.mjs: how far three players made of code come. slow: seconds to the egg at first; faster: each generation; spur: how strongly the other line answers to being beaten far out. */
-export const TUNE = { cells: 46, more: 11, rush: 0.45, slow: 70, faster: 0.955, twin: 0.85, alike: 0.12, kinds: [3, 4, 5, 5, 5, 5, 6], spur: 0.3 }
+/** Found with tools/players.mjs: how far players made of code come. slow: seconds to the egg at first; faster: each generation; spur: how strongly the other line answers to being beaten far out; bite: of those who pour in,
+    every so many cost a cell; holds: for how many seconds a captive holds out. */
+export const TUNE = { bite: 10, holds: 30, cells: 46, more: 14, rush: 0.45, slow: 70, faster: 0.94, twin: 0.85, alike: 0.12, kinds: [3, 4, 5, 5, 5, 5, 5, 5, 6], spur: 0.3 }
 
 export class Run {
   constructor({ seed = 1, field, gen = 1, brood = null, strain = null } = {}) {
@@ -45,6 +45,7 @@ export class Run {
     // A chain that was beaten far out leaves only its most vigorous cells to breed; one that got through has no need to be.
     const vigour = this.strain.vigour, cells = this.strain.breed(Math.round(p.cells * Math.pow(vigour, 0.7)), p.kinds, this.gen, TUNE.alike)
     this.far = 0
+    this._captives(cells)
     this.chains = ways.map((path, lane) => {
       const c = new Chain(path, cells.filter((_, i) => i % ways.length === lane), (path.length / (p.cross * (ways.length > 1 ? TUNE.twin : 1))) * Math.pow(vigour, 0.6), { lane, headKind: this.rng.int(p.kinds), rush: p.rush })
       c.kinds = p.kinds
@@ -56,7 +57,13 @@ export class Run {
     this.brood.coat = this.brood.coats
     this.kinds = p.kinds
     this.now = this._tag(); this.next = this._tag()
-    this.say('generation', { gen: this.gen, news: this.strain.news, arms: p.arms })
+    this.say('generation', { gen: this.gen, news: this.strain.news, arms: p.arms, captives: this.carried })
+  }
+  /** Of the cells you have lost they carry one with them, or two. */
+  _captives(cells) {
+    const gone = this.brood.cells.filter((c) => c.lost && !c.gone), best = [...gone].sort((a, b) => (b.organ !== 'plain') - (a.organ !== 'plain') || b.id - a.id).slice(0, gone.length > 3 ? 2 : 1)
+    best.forEach((c, k) => cells.splice(Math.round(cells.length * (0.30 + 0.28 * k + 0.16 * this.rng.next())), 0, { kind: -1, captive: c.id, holds: TUNE.holds, as: c.kind }))
+    this.carried = best.length
   }
   /** Which kind comes next: one that is there, not the same for ever, and more often one of those that have come far. */
   _tag() {
@@ -64,7 +71,7 @@ export class Run {
     const nerve = this.brood.awake('nerve').length
     if (nerve && this.count % (7 - nerve) === 0) return -1
     const near = Array(this.kinds).fill(0.35)
-    for (const c of this.chains) c.links.forEach((l, i) => { if (l.s > 0 && i < 26) near[l.kind] += 1 })
+    for (const c of this.chains) c.links.forEach((l, i) => { if (l.s > 0 && i < 26 && l.kind >= 0) near[l.kind] += 1 })
     return this.rng.weighted(near.map((_, k) => k), (k) => Math.sqrt(near[k]) * (k === this.now && k === this.next ? 0.15 : k === this.next ? 0.6 : 1))
   }
   swap() { if (this.state === 'chain') { [this.now, this.next] = [this.next, this.now]; this.say('swap') } }
@@ -78,14 +85,14 @@ export class Run {
     if (tag >= 0) return tag
     const c = this.chains[lane]
     let best = c.links[i]?.kind ?? 0, most = -1
-    for (const j of [i - 1, i + 1]) { const k = c.links[j]?.kind; if (k === undefined) continue; const n = c.foresee(i, k, this.quorum(k)).flat().length; if (n > most) (most = n), (best = k) }
+    for (const j of [i - 1, i + 1]) { const k = c.links[j]?.kind; if (k === undefined || k < 0) continue; const n = c.foresee(i, k, this.quorum(k)).flat().length; if (n > most) (most = n), (best = k) }
     return best
   }
   foresee(lane, i, tag = this.now) { const k = this.suits(lane, i, tag); return this.chains[lane].foresee(i, k, this.quorum(k)) }
   /** Fires the loaded tag at a cell. It flies there, wherever the cell goes. */
   tap(lane, i) {
     const c = this.chains[lane]?.links[i]
-    if (!this.ready || !c || c.s < 0 || c.doom) return false
+    if (!this.ready || !c || c.s < 0 || c.doom || c.captive !== null) return false
     const p = this.chains[lane].path.at(c.s), far = Math.hypot(p.x, p.y)
     this.flights.push({ lane, id: c.id, tag: this.now, t: 0, time: 0.10 + far / 95 })
     this.say('fire', { lane, id: c.id, tag: this.now, time: 0.10 + far / 95 })
@@ -137,16 +144,18 @@ export class Run {
       if (e.type === 'burst') {
         this.burst++
         const i = c.links.findIndex((l) => l.s < e.s), f = c.links[i - 1], r = c.links[i], ink = this.brood.awake('ink').length
-        if (ink && f && r && f.open && f.kind !== r.kind && !f.doom && !r.doom && !f.inked && this.rng.chance(0.16 * ink)) { f.inked = true; const from = f.kind; f.kind = r.kind; this.say('shift', { lane: c.lane, id: f.id, from, kind: f.kind, ink: true }) }
+        if (ink && f && r && f.kind >= 0 && r.kind >= 0 && f.open && f.kind !== r.kind && !f.doom && !r.doom && !f.inked && this.rng.chance(0.16 * ink)) { f.inked = true; const from = f.kind; f.kind = r.kind; this.say('shift', { lane: c.lane, id: f.id, from, kind: f.kind, ink: true }) }
         if (e.genes & GENE.toxin) { const p = c.path.at(e.s); if (Math.hypot(p.x, p.y) < 7) { const o = this.brood.cells.filter((x) => !x.lost && x.organ !== 'plain' && x.id > 0); if (o.length) { const x = this.rng.pick(o); x.numb = 5; this.say('numb', { cell: x.id }) } } }
       }
-      if (e.type === 'in' && e.n % BITE === 0) { this._eaten(e.kind); if (this.state !== 'chain') return }
+      if (e.type === 'freed') this.brood.free(e.cell)
+      if (e.type === 'turned') this.brood.cells[e.cell].gone = true
+      if (e.type === 'in' && e.n % TUNE.bite === 0) { this._eaten(e.kind); if (this.state !== 'chain') return }
       if (e.type === 'quorum') { this.best = Math.max(this.best, e.depth); const light = this.brood.awake('light').length; if (e.depth === 3 && light) { c.hold = Math.max(c.hold, 1.1 + 0.7 * light); this.say('dazzle', { lane: c.lane }) } }
       this.events.push(e)
     }
   }
   _organs(dt) {
-    const b = this.brood, at = (c, i) => c.path.at(c.links[i].s), most = (test) => { let best = null; for (const c of this.chains) for (let i = 0; i < c.links.length; i++) { const l = c.links[i]; if (l.s < 1 || l.doom || l.genes & GENE.slime) continue; const p = at(c, i), d = Math.hypot(p.x, p.y); if (test(d, l, i) && (!best || c.path.length - l.s < best.left)) best = { c, i, d, left: c.path.length - l.s, x: p.x, y: p.y } } return best }
+    const b = this.brood, at = (c, i) => c.path.at(c.links[i].s), most = (test) => { let best = null; for (const c of this.chains) for (let i = 0; i < c.links.length; i++) { const l = c.links[i]; if (l.s < 1 || l.doom || l.captive !== null || l.genes & GENE.slime) continue; const p = at(c, i), d = Math.hypot(p.x, p.y); if (test(d, l, i) && (!best || c.path.length - l.s < best.left)) best = { c, i, d, left: c.path.length - l.s, x: p.x, y: p.y } } return best }
     for (const o of b.cells) {
       if (o.lost || o.numb > 0 || (o.wait -= dt) > 0) continue
       if (o.organ === 'sting') { const m = most((d) => d < 9.5); if (m) { o.wait = 3.4; const id = m.c.links[m.i].id; m.c.strike(m.i, 'sting'); this.say('sting', { cell: o.id, lane: m.c.lane, id, x: m.x, y: m.y }) } }

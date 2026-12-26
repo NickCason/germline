@@ -32,6 +32,8 @@ export class Brood {
     while (out.length < 3 && can.length) { const o = rng.weighted(can, (k) => (k === 'plain' ? (this.healthy < 3 ? 1.2 : 0.45) : this.has(k) ? 0.75 : 1)); out.push(o); can.splice(can.indexOf(o), 1) }
     return out
   }
+  /** One that was lost is back. */
+  free(id) { const c = this.cells.find((c) => c.id === id); if (c) (c.lost = false), (c.wait = 1.5); return c }
   /** A cell is lost: a plain one first, then the youngest; the gland that was there from the beginning last of all. */
   lose(kind) {
     const alive = this.cells.filter((c) => !c.lost), c = alive.findLast((c) => c.organ === 'plain') || alive.findLast((c) => c.id > 0) || alive[0]

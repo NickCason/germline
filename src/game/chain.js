@@ -2,6 +2,8 @@
 // like rubber; so a gap that closes runs through the chain as a wave, and nothing in here says how: it follows from pushing and pulling.
 //
 // Three alike in a row burst. Where two ends meet and are alike, it goes on.
+// A captive is a cell of yours that they carry with them. It is of no kind, nothing can be done to it; but as soon as the cell beside it bursts, it is free.
+// It holds out for a while. After that it is one of them.
 
 export const GENE = { wall: 1, shy: 2, anchor: 4, swimmer: 8, divider: 16, slime: 32, toxin: 64 }
 export const QUORUM = 3
@@ -23,8 +25,8 @@ export class Chain {
     this.head = { s: -1.6, v: speed, alive: true }
     this.dead = [] // everyone who has lived, for the reckoning afterwards
   }
-  _cell({ kind, genes = 0 }, s, ord) {
-    return { id: ids++, kind, genes, s, v: this.speed, len: 1, walls: genes & GENE.wall ? 1 : 0, open: false, depth: 0, doom: 0, cause: '', ord, tIn: null, tOut: null, like: 0, grip: 0, grow: 6 + ((ord * 7919) % 97) / 10, tagged: -9, wait: 0 }
+  _cell({ kind, genes = 0, captive = null, holds = Infinity, as = 0 }, s, ord) {
+    return { id: ids++, captive, holds, as, kind, genes, s, v: this.speed, len: 1, walls: genes & GENE.wall ? 1 : 0, open: false, depth: 0, doom: 0, cause: '', ord, tIn: null, tOut: null, like: 0, grip: 0, grow: 6 + ((ord * 7919) % 97) / 10, tagged: -9, wait: 0 }
   }
   get length() { return this.links.length }
   /** How far the head has come: 1 is at the egg. */
@@ -33,37 +35,47 @@ export class Chain {
   // -------------------------------------------------- what belongs together
 
   /** How many have to be alike. A chain with fewer cells than that bursts when all that is left of it is alike. */
-  enough(quorum) { let n = 0; for (const c of this.links) if (!c.doom && ++n >= quorum) break; return Math.max(1, Math.min(quorum, n)) }
+  enough(quorum) { let n = 0; for (const c of this.links) if (!c.doom && c.captive === null && ++n >= quorum) break; return Math.max(1, Math.min(quorum, n)) }
 
   /** The first and the last of all that are alike and in touch around place i. */
   run(i) {
-    const L = this.links, k = L[i].kind, on = (a, b) => L[a].kind === k && !L[a].doom && !L[b].open
+    const L = this.links, k = L[i].kind
     let a = i, b = i
     if (L[i].doom) return [i, i, 0]
     while (a > 0 && !L[a - 1].open && L[a - 1].kind === k && !L[a - 1].doom) a--
     while (b < L.length - 1 && !L[b].open && L[b + 1].kind === k && !L[b + 1].doom) b++
     return [a, b, b - a + 1]
   }
-  /** What would happen if cell i were of this kind: every cell that would go, burst by burst. For whoever looks before they tap. */
+  /** What would happen if cell i were of this kind: every cell that would go, burst by burst. A rehearsal, for whoever looks before they tap. */
   foresee(i, kind, quorum = QUORUM) {
-    const L = this.links, out = [], with_ = (j, k) => j >= 0 && j < L.length && L[j].kind === k && !L[j].doom
-    if (!L[i] || L[i].doom) return out
-    let a = i, b = i, l = i, r = i, k = kind
-    while (!L[l - 1]?.open && with_(l - 1, k)) l--
-    while (!L[r].open && with_(r + 1, k)) r++
-    if (r - l + 1 < this.enough(quorum)) return out
-    for (;;) {
-      const all = []
-      for (let j = l; j <= r; j++) if (j < a || j > b || !out.length) all.push(j)
-      out.push(all.filter((j) => !L[j].walls))
-      a = l; b = r
-      if (all.some((j) => L[j].walls)) return out                                     // whoever has a wall is left standing between the ends
-      l = a - 1; r = b + 1
-      if (l < 0 || r >= L.length || L[l].kind !== L[r].kind || L[l].doom || L[r].doom) return out
-      k = L[l].kind
-      while (!L[l - 1]?.open && with_(l - 1, k)) l--
-      while (!L[r].open && with_(r + 1, k)) r++
+    const L = this.links, n = L.length, out = [], gone = new Set(), bare = new Set(), torn = new Set(), ends = []
+    if (!L[i] || L[i].doom || L[i].captive !== null) return out
+    const K = (j) => (j === i ? kind : L[j].kind), before = (j) => { do j--; while (gone.has(j)); return j }, after = (j) => { do j++; while (gone.has(j)); return j }
+    const free = (j) => j >= 0 && j < n && !L[j].doom, apart = (f) => torn.has(f) || L[f].open
+    const reach = (j) => {
+      let l = j, r = j, m = 1, q
+      while (free((q = before(l))) && !apart(q) && K(q) === K(j)) (l = q), m++
+      while (!apart(r) && free((q = after(r))) && K(q) === K(j)) (r = q), m++
+      return [l, r, m]
     }
+    const burst = (l, r) => {
+      const some = []
+      for (let j = l; j <= r; j = after(j)) if (L[j].walls && !bare.has(j)) bare.add(j); else some.push(j)
+      for (const j of some) gone.add(j)
+      for (const j of [...some]) for (const c of [before(j), after(j)]) if (free(c) && L[c].captive !== null) gone.add(c), some.push(c)       // a captive beside it goes free
+      if (some.length) out.push(some)
+      for (const j of some) { const f = before(j), b = after(j); if (free(f) && free(b) && !torn.has(f)) torn.add(f), ends.push([f, b]) }
+    }
+    const [l, r, m] = reach(i)
+    if (m < this.enough(quorum)) return out
+    burst(l, r)
+    while (ends.length && out.length < 40) {
+      const [f, b] = ends.shift()
+      if (gone.has(f) || gone.has(b) || after(f) !== b) { torn.delete(f); const g = after(f); if (!gone.has(f) && free(g)) torn.add(f), ends.push([f, g]); continue }
+      torn.delete(f)
+      if (K(f) === K(b)) { const [x, y] = reach(f); burst(x, y) }
+    }
+    return out
   }
 
   // -------------------------------------------------- what is done to it
@@ -71,7 +83,7 @@ export class Chain {
   /** A cell takes on another kind. Says how many burst because of it. */
   tag(i, kind, quorum = QUORUM) {
     const c = this.links[i]
-    if (!c || c.doom) return 0
+    if (!c || c.doom || c.captive !== null) return 0
     const was = c.kind
     c.kind = kind; c.tagged = this.t; c.like = 0
     this.events.push({ type: 'tag', id: c.id, from: was, kind })
@@ -93,7 +105,8 @@ export class Chain {
   /** One cell alone is taken out: stung, eaten. */
   strike(i, cause) {
     const c = this.links[i]
-    if (!c || c.doom || c.genes & GENE.slime) { if (c && !c.doom) this.events.push({ type: 'slip', id: c.id }); return 0 }
+    if (!c || c.captive !== null) return 0
+    if (c.doom || c.genes & GENE.slime) { if (!c.doom) this.events.push({ type: 'slip', id: c.id }); return 0 }
     return this.burst(i, i, cause, 1, i)
   }
 
@@ -149,7 +162,7 @@ export class Chain {
       if (c.len < 1) c.len = Math.min(1, c.len + DT * 0.9)
     }
     // the head has got in, and they follow
-    while (!H.alive && L.length && L[0].s >= this.path.length - 0.2) { const c = L.shift(); c.tOut = this.t + 14; this.dead.push(c); this.inside++; this.events.push({ type: 'in', id: c.id, kind: c.kind, n: this.inside }) }
+    while (!H.alive && L.length && L[0].s >= this.path.length - 0.2) { const c = L.shift(); c.tOut = this.t + 14; if (c.captive !== null) { this.events.push({ type: 'freed', id: c.id, cell: c.captive, s: this.path.length - 0.2 }); continue } this.dead.push(c); this.inside++; this.events.push({ type: 'in', id: c.id, kind: c.kind, n: this.inside }) }
     this._live()
     // whose time has come
     for (let i = L.length - 1; i >= 0; i--) {
@@ -164,6 +177,7 @@ export class Chain {
     for (let i = 0; i < L.length; i++) {
       const c = L[i]
       if (c.doom || c.s < 1) continue
+      if (c.captive !== null) { if ((c.holds -= DT) < 0) this._turn(i); continue }
       if (c.genes & GENE.shy) {                                                      // does not like to be next to its like, for good reason
         const a = i > 0 && !L[i - 1].open && L[i - 1].kind === c.kind, b = i < L.length - 1 && !c.open && L[i + 1].kind === c.kind
         c.like = a || b ? c.like + DT : 0
@@ -183,13 +197,21 @@ export class Chain {
       }
     }
   }
+  /** Nobody came. It takes on the kind that is in it, unless that would burst at once. */
+  _turn(i) {
+    const L = this.links, c = L[i], not = [L[i - 1]?.kind, L[i + 1]?.kind], cell = c.captive
+    c.kind = [c.as, 0, 1, 2].find((k) => !not.includes(k)); c.captive = null
+    this.events.push({ type: 'turned', id: c.id, cell, kind: c.kind, s: c.s })
+  }
   _lose(i) {
     const L = this.links, c = L[i], f = L[i - 1]
     c.tOut = this.t
-    this.dead.push(c)
     L.splice(i, 1)
-    this.killed++
     if (f && i < L.length) { if (!f.open) f.wait = 0; f.open = true; f.depth = Math.max(f.open ? f.depth : 0, c.depth) } else if (f) f.open = false
+    for (const x of L.every((x) => x.captive !== null) ? L : [f, L[i]]) if (x && x.captive !== null && !x.doom) { x.doom = 0.14; x.depth = c.depth }
+    if (c.captive !== null) return this.events.push({ type: 'freed', id: c.id, cell: c.captive, s: c.s })
+    this.dead.push(c)
+    this.killed++
     this.events.push({ type: 'burst', id: c.id, kind: c.kind, genes: c.genes, s: c.s, cause: c.cause, depth: c.depth, left: L.length })
   }
   /** The head is through the coat. */

@@ -86,6 +86,9 @@ export class Sound {
       else if (e.type === 'in') this.tone(150 + random() * 30, 70, 0.10, 0.13)
       else if (e.type === 'clear' && e.held) [0, 4, 7, 12, 16, 19].forEach((n, i) => this.pluck(n + 12, 0.11, i * 0.075, this.notes, 2.4, (i % 2) * 0.6 - 0.3))
       else if (e.type === 'grown') { [0, 7, 12, 14, 19].forEach((n, i) => this.pluck(n, 0.10, i * 0.05, this.notes, 2)); this.hiss(300, 1400, 0.5, 0.06, { q: 1.4 }) }
+      else if (e.type === 'freed') { [2, 4, 7, 9].forEach((n, i) => this.pluck(this.note(n) + 12, 0.08, i * 0.06, this.notes, 1.6, p * (1 - i / 4))); this.hiss(420, 1900, 0.8, 0.07, { q: 1.3, attack: 0.25, pan: p * 0.5 }) }
+      else if (e.type === 'turned') { [15, 12, 8, 3].forEach((n, i) => this.pluck(n, 0.10, i * 0.13, this.notes, 1.8, p)); this.hiss(1400, 260, 0.7, 0.07, { q: 2, pan: p }) }
+      else if (e.type === 'home') { [0, 7, 12, 16, 24].forEach((n, i) => this.pluck(n, 0.12, i * 0.035, this.notes, 2.4)); this.tone(98, 73.4, 0.5, 0.22) }
       else if (e.type === 'lost') [12, 10, 7, 3, 0, -5].forEach((n, i) => this.pluck(n, 0.13, 0.35 + i * 0.36, this.notes, 3))
       else if (e.type === 'hatched') [0, 4, 7, 9, 12, 14, 16, 19, 21, 24, 28].forEach((n, i) => this.pluck(n + (i > 6 ? 0 : 0), 0.12, i * 0.11, this.notes, 3.5, Math.sin(i) * 0.6))
       else if (e.type === 'generation') { this.hiss(120, 520, 1.6, 0.10, { q: 0.9, attack: 0.8 }); this.bar = 0 }

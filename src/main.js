@@ -17,6 +17,7 @@ const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStor
 class App {
   constructor(gl) {
     this.slide = new Slide(gl, canvas)
+    this.slide.back = (organ) => { this.sound.hear([{ type: 'home' }]); this.learned.add('captive'); store('learned', [...this.learned]); if (this.run.state === 'chain') this.say(W.home(organ), 5) }
     this.sound = new Sound(store('sound') !== false)
     this.rate = 1; this.slow = 0; this.slowTo = 0.3
     this.pointer = null; this.press = null; this.queued = null
@@ -47,9 +48,9 @@ class App {
     run.start()
     return run
   }
-  keep() { const r = this.run; store('line', r.state === 'lost' || r.state === 'hatched' ? null : { v: 2, seed: r.seed, gen: r.gen, cells: r.brood.cells.map(({ organ, id, lost, kind, born }) => ({ organ, id, lost, kind, born, wait: 1, numb: 0 })), knows: r.brood.knows, pool: r.strain.pool?.map(({ kind, genes, fit }) => ({ kind, genes, fit: +fit.toFixed(3) })), share: r.strain.share, burst: r.burst, best: r.best, tags: r.tags }) }
+  keep() { const r = this.run; store('line', r.state === 'lost' || r.state === 'hatched' ? null : { v: 2, seed: r.seed, gen: r.gen, cells: r.brood.cells.map(({ organ, id, lost, gone, kind, born }) => ({ organ, id, lost, gone, kind, born, wait: 1, numb: 0 })), knows: r.brood.knows, pool: r.strain.pool?.map(({ kind, genes, fit }) => ({ kind, genes, fit: +fit.toFixed(3) })), share: r.strain.share, burst: r.burst, best: r.best, tags: r.tags }) }
   begin() { this.next(this.fresh()); this.say(W.HINTS.tap()) }
-  next(run) { this.run = run; if (this.bot) this.bot.run = run; const s = this.slide; s.brood.clear(); s.iris.to = 2.2; s.want = null; s.eggAt = [0, 0]; s.gone = false; this.page(null); this.ruler() }
+  next(run) { this.run = run; if (this.bot) this.bot.run = run; const s = this.slide; s.brood.clear(); s.homing = []; s.iris.to = 2.2; s.want = null; s.eggAt = [0, 0]; s.gone = false; this.page(null); this.ruler() }
 
   // -------------------------------------------------- it hatches
 
@@ -170,7 +171,7 @@ class App {
     let best = null
     for (const c of run.chains) c.links.forEach((l, i) => {
       const v = l.vis
-      if (!v || l.s < 0.3 || l.doom || v.x === undefined) return
+      if (!v || l.s < 0.3 || l.doom || l.captive !== null || v.x === undefined) return
       const d = hypot(v.x - p[0], v.y - p[1])
       if (d > reach) return
       const plan = run.foresee(c.lane, i), n = plan.flat().length, cost = d - (n ? give * min(1, 0.55 + n * 0.09) : 0) - (n && l.id === this.lit ? 0.55 : 0)
@@ -213,11 +214,12 @@ class App {
   hear(events) {
     const { run, slide } = this
     for (const e of events) {
-      if (e.type === 'generation') { this.keep(); this.ruler(); if (run.gen > 1) this.say(W.generation(e.gen, e.news, e.arms), 4); this.idle = 0 }
+      if (e.type === 'generation') { this.keep(); this.ruler(); if (run.gen > 1) this.say(W.generation(e.gen, e.news, e.arms, e.captives, this.learned.has('captive')), e.captives ? 8 : 4); this.idle = 0 }
       if (e.type === 'quorum' && e.cause === 'tag') { this.idle = 0; if (run.gen === 1) this.hint('gap') }
       if (e.type === 'quorum' && e.depth === 2) this.hint('chain')
       if (e.type === 'quorum' && e.depth > 2) this.count(e)
       if (e.type === 'swap') this.learned.add('swap')
+      if (e.type === 'turned') this.say(W.turned, 4)
       if (e.type === 'breach') { this.say(W.breach(), 3); this.hush(0.9); this.through = e.kind }
       if (e.type === 'clear') { this.hush(0.7); this.wait = 1.15; if (!e.held) this.say(W.healed(W.FACTS[(store('facts') || 0) % W.FACTS.length], this.through), 9), store('facts', (store('facts') || 0) + 1), (this.wait = 0) }
       if (e.type === 'lost') { this.hush(2.5); this.keep(); this.ending = 2.2; slide.iris.to = 0.30; this.say('') }

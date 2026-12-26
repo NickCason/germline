@@ -2,6 +2,7 @@
 import { Rng } from './rng.js'
 
 export const PLAYERS = {
+  newcomer: { every: 2.4, wobble: 0.6, miss: 0.2, look: 0, swap: false, choose: 'any' },
   beginner: { every: 1.65, wobble: 0.55, miss: 0.13, look: 0, swap: false, choose: 'any' },
   decent: { every: 1.05, wobble: 0.35, miss: 0.05, look: 1, swap: true, choose: 'some' },
   sharp: { every: 0.68, wobble: 0.2, miss: 0.015, look: 2, swap: true, choose: 'best' }
@@ -18,9 +19,10 @@ export class Bot {
       const L = c.links, end = c.path.length
       for (let i = 0; i < L.length; i++) {
         const l = L[i]
-        if (l.s < 1 || l.doom) continue
+        if (l.s < 1 || l.doom || l.captive !== null) continue
         const plan = run.foresee(c.lane, i, tag), n = plan.flat().length, near = 1 + Math.max(0, l.s / end - 0.5)
         let worth = p.look === 0 ? (n ? 3 + rng.next() * 3 : 0) : p.look === 1 ? n * near : (n + (plan.length - 1) * 1.6) * near
+        if (n && plan.flat().some((j) => L[j].captive !== null)) worth += p.look ? 5 : 1.5             // one of ours is free
         if (!n) { // nothing bursts, but it may prepare something: make two of a kind beside each other
           const k = run.suits(c.lane, i, tag), a = L[i - 1]?.kind === k, b = L[i + 1]?.kind === k
           worth = l.kind === k ? -1 : a || b ? 0.6 + 0.3 * rng.next() : 0.1 * rng.next()

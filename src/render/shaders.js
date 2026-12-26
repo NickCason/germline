@@ -130,7 +130,7 @@ export const EGG_F = `${COMMON}
 uniform vec4 uEgg;                 // where, radius of the coat, how much of the coat is left
 uniform vec4 uC[16],uD[16];        // each cell: where, radius, what it is; lost, numb, just acting, how grown
 uniform vec4 uTags;                // the tag that is loaded, the next one, how far reloaded, aim
-uniform vec4 uBore;                // where something is boring, how much
+uniform vec4 uBore;                // where something is boring, how much; how much of a lost cell is still its own
 uniform vec4 uLook;                // cilia, coats, beat of the heart, fear
 uniform int uCells;
 in vec2 q;out vec4 o;
@@ -155,14 +155,17 @@ void main(){
   vec3 mine=vec3(1.,.80,.52),tint=mine;
   if(org>.5&&org<1.5)tint=vec3(1.,.62,.30);if(org>1.5&&org<2.5)tint=vec3(1.,.42,.36);if(org>2.5&&org<3.5)tint=vec3(.55,.90,1.);if(org>3.5&&org<4.5)tint=vec3(1.,.55,.72);
   if(org>4.5&&org<5.5)tint=vec3(1.,.96,.62);if(org>5.5&&org<6.5)tint=vec3(.70,.80,1.);if(org>6.5&&org<7.5)tint=vec3(.72,1.,.72);if(org>7.5&&org<8.5)tint=vec3(.72,.42,1.);if(org>8.5&&org<9.5)tint=vec3(.75,.92,1.);
-  if(s.x>0.)tint=mix(tint,kind(s.x-1.)*.8+.05,.9);
+  float own=s.x>0.?uBore.w:1.;                                                         // a captive gives in bit by bit
+  if(own<1.)tint=mix(tint,kind(s.x-1.)*.8+.05,.9*(1.-own));
   float gn=noise(q*17.+n*50.+t*.15),dp=exp(min(skin,0.)*3.4),li=.78+.40*dot(normalize(pn+1e-5),vec2(-.45,-.85));
   vec3 e=tint*(.050+.17*dp*dp+.06*gn*gn)*in_;
   e+=mix(tint,vec3(1.),.45)*(gauss(skin+.022,.032)*li*.95+gauss(skin+.10,.04)*.22*li);
   vec2 nu=pn-vec2(cos(n*30.),sin(n*30.))*rr*.16;float nl=length(nu)/rr;                // its nucleus
-  if(s.x>0.){                                                                          // lost: what got in is coiled up inside
-    float a=atan(nu.y,nu.x),sp=abs(fract(nl*5.-a/TAU-t*.08)-.5);e+=kind(s.x-1.)*smoothstep(.17,.02,sp)*smoothstep(.75,.5,nl)*in_*1.05;
-  }else{
+  if(own<1.){                                                                          // lost: what got in is coiled up inside
+    float a=atan(nu.y,nu.x),sp=abs(fract(nl*5.-a/TAU-t*.08)-.5);e+=kind(s.x-1.)*smoothstep(.17,.02,sp)*smoothstep(.75,.5,nl)*in_*1.05*(1.-own);
+  }
+  if(own>0.){
+    vec3 was=e;
     e+=mix(tint,vec3(1.),.25)*(smoothstep(.36,.31,nl)*(.20+.16*gn)+gauss(nl-.335,.030)*.45+gauss(nl,.09)*.45)*in_*(org<.5?1.:.8);
     if(org<.5||(org>.5&&org<1.5)){                                                      // gland and plain
       if(org>.5){                                                                      // the loaded tag glows in the first gland, the next one waits beside it
@@ -179,6 +182,7 @@ void main(){
     if(org>6.5&&org<7.5){float a=atan(pn.y,pn.x),b=abs(sin(a*2.5+n*9.+.6*sin(l*9.)));e+=tint*smoothstep(.16,.0,b*l/rr)*smoothstep(.95,.2,l/rr)*in_*(.9+.5*sin(t*5.-l*12.));}                      // nerve: branches
     if(org>7.5&&org<8.5)e+=vec3(.55,.22,1.)*(smoothstep(.55,.72,fbm(pn*5.2/rr+n*40.+.15*sin(t*.4)))*1.1+gauss(nl-.36,.05)*.4)*in_;                                                                         // ink: grains
     if(org>8.5&&org<9.5)e+=tint*(gauss(l/rr-.62,.10)*.25+gauss(length(pn/rr-vec2(-.3,-.35)),.16)*.5)*in_;                                                                // jelly
+    e=mix(was,e,own);
   }
   e*=mix(1.,.30+.12*sin(t*20.),clamp(s.y,0.,1.));e*=beat;
   col=col*(1.-in_*.72)+e*step(d1,.6);al=max(al,in_*.86);
@@ -188,7 +192,7 @@ void main(){
 
 // ---------------------------------------------------------------- small things in flight: tags, shreds, threads
 
-/** a: where, heading, size; b: kind, life 0..1, sort, seed. Sorts: 0 a tag, 1 a shred of skin, 2 a grain, 3 a ring that spreads, 4 a glint */
+/** a: where, heading, size; b: kind, life 0..1, sort, seed. Sorts: 0 a tag, 1 a shred of skin, 2 a grain, 3 a ring that spreads, 4 a glint, 5 a call */
 export const BIT_V = `${COMMON}${QUADS}layout(location=0) in vec4 a;layout(location=1) in vec4 b;out vec2 q;flat out vec4 vB;flat out float vS;
 void main(){vec2 k=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;q=k;vB=b;vS=a.w;float s=sin(a.z),o=cos(a.z);gl_Position=place(a.xy+vec2(o*k.x-s*k.y,s*k.x+o*k.y)*a.w);}`
 export const BIT_F = `${COMMON}in vec2 q;flat in vec4 vB;flat in float vS;out vec4 o;
@@ -202,6 +206,7 @@ void main(){
   }else if(vB.z<1.5){float d=abs(length(q-vec2(-.55,0.))-1.05)-.0;float e=smoothstep(.75,.35,abs(q.y));col+=W*gauss(d,.07+px)*e*f*1.5+C*gauss(d-.10,.10)*e*f*.5;}
   else if(vB.z<2.5)col+=mix(C,vec3(1.),.35)*(exp(-r*r*9.)*1.9+gauss(r-.5,.12)*.25)*f;
   else if(vB.z<3.5){float R=1.-pow(1.-l,2.2);col+=W*gauss(r-R*.92,.035+.05*f)*f*f*1.2+C*smoothstep(R,R*.4,r)*f*f*.10;}
+  else if(vB.z>4.5){float R=mix(.42,.95,1.-f*f);col+=vec3(1.,.86,.62)*gauss(r-R,.028+px)*f*f*smoothstep(0.,.12,l)*.55;}
   else col+=W*(gauss(q.x,.03+px)*gauss(q.y,.5)+gauss(q.y,.03+px)*gauss(q.x,.5)+exp(-r*r*14.))*sin(l*3.14159)*1.3;
   o=vec4(col*smoothstep(1.,.86,max(abs(q.x),abs(q.y))),0.);
 }`

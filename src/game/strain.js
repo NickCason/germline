@@ -41,7 +41,7 @@ export class Strain {
 
   /** Who lived how long, compared with those who came in at the same time. Whoever got through has done best of all. */
   reckon(dead, alive, now, through) {
-    const all = [...dead, ...alive].filter((c) => c.tIn !== null).sort((a, b) => a.ord - b.ord)
+    const all = [...dead, ...alive].filter((c) => c.tIn !== null && c.captive === null).sort((a, b) => a.ord - b.ord)
     for (const c of all) c.life = (c.tOut ?? now + (through ? 14 : 0)) - c.tIn + 2
     for (let i = 0; i < all.length; i++) {
       let s = 0, n = 0

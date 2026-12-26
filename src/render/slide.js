@@ -3,18 +3,19 @@ import { Program, texture, target, bind, QUAD } from '../gl/gl.js'
 import { Fluid } from './fluid.js'
 import * as S from './shaders.js'
 import { EGG } from '../game/path.js'
+import { TUNE } from '../game/run.js'
 import { Medusa } from './medusa.js'
 
 const ORGAN = ['plain', 'gland', 'sting', 'cilia', 'eater', 'light', 'drum', 'nerve', 'ink', 'jelly']
 export const KIND = [[0.42, 1, 0.1], [1, 0.46, 0.055], [0.07, 0.78, 1], [1, 0.13, 0.3], [0.46, 0.27, 1], [0.7, 0.78, 0.86]]
-const CELLS = 400, BITS = 1400, THREADS = 1200, DUST = 48
+const CELLS = 400, BITS = 1400, THREADS = 1200, DUST = 48, WARM = [1, 0.8, 0.5]
 // Every generation lies on another part of the slide, in another light: from the blue of the first to the gold in which it hatches.
 const LIGHT = [[0.85, 1.0, 1.15], [0.75, 1.15, 1.05], [0.8, 1.3, 0.8], [1.2, 1.2, 0.62], [1.55, 1.0, 0.55], [1.7, 0.78, 0.62], [1.5, 0.7, 1.05], [1.0, 0.75, 1.6], [0.7, 0.95, 1.8], [1.9, 1.35, 0.6]], GRAIN = [0.21, 0.17, 0.26, 0.2, 0.31, 0.16, 0.24, 0.35, 0.19, 0.14]
 const { min, max, abs, sin, cos, atan2, hypot, PI, exp, random } = Math, mix = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => min(b, max(a, x))
 
 export class Slide {
   constructor(gl, canvas) {
-    Object.assign(this, { gl, canvas, t: 0, bits: [], threads: [], shake: 0, flash: [0, 0, 0], beat: 0, iris: { x: 0.5, y: 0.5, r: 0.02, soft: 0.004, to: 2.2 }, gaze: [0, 0], eye: { x: 0, y: 0, k: 1 }, want: null, eggAt: [0, 0], eggNow: [0, 0], tint: [...LIGHT[0]], grain: GRAIN[0], fear: 0, shown: 0, cells: new Float32Array(CELLS * 16), small: new Float32Array(BITS * 8), lines: new Float32Array(THREADS * 8), aim: 0, spikes: 26, dim: 1 })
+    Object.assign(this, { gl, canvas, t: 0, bits: [], threads: [], homing: [], shake: 0, flash: [0, 0, 0], beat: 0, iris: { x: 0.5, y: 0.5, r: 0.02, soft: 0.004, to: 2.2 }, gaze: [0, 0], eye: { x: 0, y: 0, k: 1 }, want: null, eggAt: [0, 0], eggNow: [0, 0], tint: [...LIGHT[0]], grain: GRAIN[0], fear: 0, shown: 0, cells: new Float32Array(CELLS * 16), small: new Float32Array(BITS * 8), lines: new Float32Array(THREADS * 8), aim: 0, spikes: 26, dim: 1 })
     const P = (v, f, n) => new Program(gl, v, f, n)
     this.p = { cell: P(S.CELL_V, S.CELL_F, 'cell'), head: P(S.HEAD_V, S.HEAD_F, 'head'), egg: P(S.EGG_V, S.EGG_F, 'egg'), bit: P(S.BIT_V, S.BIT_F, 'bit'), thread: P(S.THREAD_V, S.THREAD_F, 'thread'), deep: P(QUAD, S.DEEP_F, 'deep'), way: P(S.WAY_V, S.WAY_F, 'way'), dustStep: P(QUAD, S.DUST_STEP_F, 'dustStep'), dust: P(S.DUST_V, S.DUST_F, 'dust'), down: P(QUAD, S.DOWN_F, 'down'), up: P(QUAD, S.UP_F, 'up'), last: P(QUAD, S.LAST_F, 'last'), copy: P(QUAD, S.COPY_F, 'copy'), strand: P(S.THREAD_V, S.STRAND_F, 'strand'), medusa: Medusa.program(gl) }
     this.kin = [] // those who hatched before: they drift far below, out of focus
@@ -96,7 +97,38 @@ export class Slide {
       else if (e.type === 'in') { this.fluid.stir(this.bore[0], this.bore[1], 0.7, { stain: KIND[e.kind].map((x) => x * 0.35), px: -this.bore[0] * 1.6, py: -this.bore[1] * 1.6 }) }
       else if (e.type === 'grown') { this.beat = 1 }
       else if (e.type === 'clear') { this.flash = [0.03, 0.035, 0.04] }
+      else if (e.type === 'turned') { const { x, y } = c.path.at(e.s, o); this.bit(x, y, { size: 1.3, kind: e.kind, sort: 3, life: 0.5 }); this.fluid.stir(x, y, 0.5, { whirl: 5, stain: KIND[e.kind].map((k) => k * 0.4) }) }
+      else if (e.type === 'freed') {
+        const v = this.brood.get(e.cell), { x, y } = c.path.at(e.s, o)
+        if (v) v.away = true
+        this.homing.push({ cell: e.cell, organ: run.brood.cells[e.cell].organ, X: x, Y: y, x, y, r: 0.58, t: 0, side: random() < 0.5 ? -1 : 1 })
+        this.bit(x, y, { size: 1.7, kind: -1, sort: 3, life: 0.5 }); this.fluid.stir(x, y, 0.7, { out: 4, stain: WARM.map((c) => c * 0.6) })
+      }
     }
+  }
+
+  /** One of ours that they carry with them: round, in its own bit of jelly, and it calls. */
+  _captive(run, c, l, look, dt) {
+    const v = (l.vis ||= {}), o = c.path.at(l.s, {}), left = l.holds / TUNE.holds, own = left > 0.7 ? 1 : left < 0 ? 0 : left / 0.7      // how much of it is still its own
+    v.look = mix(v.look || 0, l.doom ? 1 : look, 1 - exp(-dt * 16))
+    const w = sin(this.t * 2.1 + l.id) * 0.05 * (1 + v.look)
+    v.x = o.x - sin(o.a) * w; v.y = o.y + cos(o.a) * w
+    if (l.s > 0 && (v.call = (v.call ?? 0.5) - dt) < 0) { v.call = mix(0.8, 2.1, own); const h = this.brood.get(l.captive); this.bit(v.x, v.y, { size: 1.25, kind: -1, sort: 5, life: 1.3, on: () => [v.x, v.y] }); if (h) this.bit(h.x, h.y, { size: 1.0, kind: -1, sort: 5, life: 1.3, on: () => [h.x + this.eggNow[0], h.y + this.eggNow[1]] }) }
+    return { x: v.x, y: v.y, r: 0.60 + 0.05 * v.look, organ: run.brood.cells[l.captive].organ, own, kind: l.as, look: v.look + Math.pow(max(0, sin(this.t * 3 + l.id)), 8) * 0.4 }
+  }
+  /** It is free, and swims home. */
+  _home(dt) {
+    this.homing = this.homing.filter((h) => {
+      h.t = min(1, h.t + dt / 1.1)
+      const v = this.brood.get(h.cell), e = h.t * h.t * (3 - 2 * h.t), dx = this.eggNow[0] + (v?.x || 0) - h.X, dy = this.eggNow[1] + (v?.y || 0) - h.Y, b = sin(h.t * PI) * 0.15 * h.side + sin(h.t * 24) * 0.012 * (1 - h.t), x = h.X + dx * e - dy * b, y = h.Y + dy * e + dx * b, d = hypot(x - h.x, y - h.y) || 1
+      this.fluid.stir(x, y, 0.42, { px: ((x - h.x) / d) * 2.4, py: ((y - h.y) / d) * 2.4, stain: WARM.map((c) => c * 0.07) })
+      if (random() < dt * 40) this.bit(x, y, { vx: (random() - 0.5) * 1.4, vy: (random() - 0.5) * 1.4, size: 0.06 + random() * 0.07, kind: 1, sort: 2, life: 0.5 + random() * 0.5 })
+      h.x = x; h.y = y; h.r = mix(0.62, (v?.r || 0.8) * 1.12, e); h.look = 1 - e * 0.4
+      if (h.t < 1) return true
+      if (v) { v.away = false; v.act = 1 }
+      this.beat = 1.6; this.bit(x, y, { size: 1.9, kind: -1, sort: 3, life: 0.6 }); this.back?.(h.organ)
+      return false
+    })
   }
 
   hatchBurst() {
@@ -128,13 +160,14 @@ export class Slide {
 
     // ---- the chain: places, pushes on the water
     let n = 0
-    const o = {}, D = this.cells, plan = new Map()
+    const o = {}, D = this.cells, plan = new Map(), held = []
     if (look) look[1].forEach((g, d) => g.forEach((i) => { const l = run.chains[look[0]].links[i]; l && plan.set(l.id, 1 - min(0.55, d * 0.22)) }))
     for (const c of run.chains) {
       const L = c.links
       for (let i = 0; i < L.length && n < CELLS; i++) {
         const l = L[i]
         if (l.s < -3) break
+        if (l.captive !== null) { held.push(this._captive(run, c, l, plan.get(l.id) || 0, dt)); continue }
         const v = (l.vis ||= {}), f = L[i - 1], r = L[i + 1]
         const front = f && !f.open && f.s - l.s < 1.75 ? (f.s + l.s) / 2 : l.s + l.len * 0.5, back = r && !l.open && l.s - r.s < 1.75 ? (l.s + r.s) / 2 : l.s - l.len * 0.5
         const hx = clamp((front - back) / 2, 0.08, 0.86), at = (front + back) / 2
@@ -152,6 +185,7 @@ export class Slide {
 
     // ---- the egg: soft cells that push each other into place
     this._settle(run, dt)
+    this._home(dt)
 
     // ---- tags in flight, shreds, threads
     let m = 0
@@ -166,7 +200,7 @@ export class Slide {
     }
     this.bits = this.bits.filter((b) => (b.t += dt) < b.life)
     for (const b of this.bits) {
-      const d = exp(-b.drag * dt); b.vx *= d; b.vy *= d; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.va * dt; b.size += b.grow * dt
+      const d = exp(-b.drag * dt); b.vx *= d; b.vy *= d; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.va * dt; b.size += b.grow * dt; if (b.on) [b.x, b.y] = b.on()
       if (m < BITS) Q.set([b.x, b.y, b.a, b.size, b.kind, b.t / b.life, b.sort, b.n], m++ * 8)
     }
     let z = 0
@@ -202,6 +236,8 @@ export class Slide {
     if (buds) for (const b of buds) this._bud(b, common)
     if (n) { gl.bindVertexArray(this.vCell.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vCell.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, n * 16); p.cell.use(common); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n) }
     gl.bindVertexArray(this.none)
+    for (const h of held) this._bud(h, common)
+    for (const h of this.homing) this._bud(h, common)
     for (const c of run.chains) {
       const h = c.head, gone = h.alive ? (c.links.length ? 0 : clamp((this.lone?.[c.lane] || 0) * 1.6)) : 1
       if (!c.links.length) ((this.lone ||= {})[c.lane] = (this.lone[c.lane] || 0) + dt); else if (this.lone) this.lone[c.lane] = 0
@@ -231,7 +267,7 @@ export class Slide {
     if (V.size > n) V.clear()
     C.forEach((c, i) => { if (!V.has(c.id)) { const from = V.get(0) || { x: 0, y: 0 }, a = c.id * 2.4; V.set(c.id, { x: from.x + cos(a) * 0.2, y: from.y + sin(a) * 0.2, vx: 0, vy: 0, r: r0, grown: c.id < 3 && run.gen === 1 ? 1 : 0.12, act: 0, id: c.id }) } })
     const A = [...V.values()]
-    for (const v of A) { const c = C[v.id], want = r0 * (v.id === 0 ? 1.18 : c.lost ? 0.86 : 1); v.r = mix(v.r, want, 1 - exp(-dt * 3)); v.grown = min(1, v.grown + dt * 0.9); v.act *= exp(-dt * 5); v.organ = ORGAN.indexOf(c.organ); v.c = c }
+    for (const v of A) { const c = C[v.id], want = r0 * (v.id === 0 ? 1.18 : c.lost || v.away ? 0.86 : 1); v.r = mix(v.r, want, 1 - exp(-dt * 3)); v.grown = min(1, v.grown + dt * 0.9); v.act *= exp(-dt * 5); v.organ = ORGAN.indexOf(c.organ); v.c = c }
     { let mx = 0, my = 0, m = 0; for (const v of A) { const w = v.r * v.r * v.grown; mx += v.x * w; my += v.y * w; m += w } mx /= m; my /= m; for (const v of A) { v.x -= mx * min(1, dt * 1.6); v.y -= my * min(1, dt * 1.6) } }
     for (let s = 0; s < 2; s++) {
       for (const v of A) { const k = v.id === 0 ? 5 : 2.6; v.vx -= v.x * k * dt; v.vy -= v.y * k * dt }
@@ -242,7 +278,7 @@ export class Slide {
   _egg(run, common) {
     const { gl, p } = this, b = run.brood, c = new Float32Array(64), d = new Float32Array(64), t = this.t
     let i = 0
-    for (const v of this.brood.values()) { if (i > 15) break; c.set([v.x, v.y, v.r, v.organ], i * 4); d.set([v.c.lost ? 1 + (v.c.kind ?? 0) : 0, v.c.numb > 0 ? 1 : 0, v.act, v.grown], i * 4); i++ }
+    for (const v of this.brood.values()) { if (i > 15) break; c.set([v.x, v.y, v.r, v.organ], i * 4); d.set([v.c.lost || v.away ? 1 + (v.c.kind ?? 0) : 0, v.c.numb > 0 ? 1 : 0, v.act, v.grown], i * 4); i++ }
     const h = run.chains.find((c) => c.head.alive && c.reach > 0.94 && c.links.length) || run.chains.find((c) => !c.head.alive && c.links.length), o = h ? h.path.at(h.path.length) : null
     if (o) this.bore = [o.x * 0.98, o.y * 0.98]
     this.bore ||= [0, -EGG]
@@ -251,10 +287,10 @@ export class Slide {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
   /** A cell that could be: what it would become is to be seen in it. */
-  _bud({ x, y, r, organ, look = 0, n = 0 }, common) {
+  _bud({ x, y, r, organ, look = 0, n = 0, own = 1, kind = 0 }, common) {
     const { gl, p } = this, c = new Float32Array(64), d = new Float32Array(64)
-    c.set([0, 0, r * 0.8, ORGAN.indexOf(organ)]); d.set([0, 0, look, 1])
-    p.egg.use(common).set({ uEgg: [x, y, r, 1], uC: c, uD: d, uCells: 1, uTags: [(Math.floor(this.t * 1.5) + n) % 5, (Math.floor(this.t * 1.5) + n + 2) % 5, 1, 0], uBore: [0, 0, 0, 0], uLook: [organ === 'cilia' ? 2 : 0, organ === 'jelly' ? 3 : 1, look, 0] })
+    c.set([0, 0, r * 0.8, ORGAN.indexOf(organ)]); d.set([own < 1 ? 1 + kind : 0, 0, look, 1])
+    p.egg.use(common).set({ uEgg: [x, y, r, 1], uC: c, uD: d, uCells: 1, uTags: [(Math.floor(this.t * 1.5) + n) % 5, (Math.floor(this.t * 1.5) + n + 2) % 5, 1, 0], uBore: [0, 0, 0, own], uLook: [organ === 'cilia' ? 2 : 0, organ === 'jelly' ? 3 : 1, look, 0] })
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
   /** What is loaded, shown as the cell it would make. */

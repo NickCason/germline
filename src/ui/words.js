@@ -15,8 +15,9 @@ export const GROWN = {
   toxin: ['poison', 'burst one close to your egg and a cell of yours goes numb']
 }
 const verb = (g) => (g === 'shy' || g === 'divider' ? '' : 'grown ')
-export function generation(gen, news, arms) {
-  const who = `<b>${nth(gen)} generation.</b> `, two = arms > 1 ? 'Two chains this time. ' : ''
+export function generation(gen, news, arms, captives, known) {
+  const who = `<b>${nth(gen)} generation.</b> `, two = (arms > 1 ? 'Two chains this time. ' : '') + (captives ? (captives > 1 ? 'They have two of yours with them. ' : 'They have one of yours with them. ') : '')
+  if (captives && !known) return `${who}${two}<b>Burst a cell right beside ${captives > 1 ? 'one of them' : 'it'} and it comes home.</b>`
   if (!news) return who + (two || 'They have changed little.')
   const [has, means] = GROWN[news.gene], share = Math.max(1, Math.round(news.share * 10)), was = Math.round(news.was * 10)
   if (news.new) return `${who}${two}Some of them have ${verb(news.gene)}${has}: ${means}.`
@@ -35,12 +36,15 @@ export const HINTS = {
 export const FACTS = [
   'About eight per cent of your own genome got in like this.',
   'The placenta is built with the help of a protein that once belonged to a virus. What gets in can be put to use.',
+  'They take things along, too. The gene with which one virus gives chickens cancer was once the chicken’s own.',
   'Bacteria keep pieces of the viruses they survive, to know them again. That is what CRISPR is.',
   'Animals guard their germline in the same way: with small copies of what got in long ago.',
   'It is happening to koalas now: a virus is on its way into their germline.'
 ]
 const COLOUR = ['green', 'amber', 'blue', 'red', 'violet', 'silver']
-export const breach = () => '<b>It is through.</b> Every dozen that follow it cost you a cell. Burst them while they pour in!'
+export const home = (organ) => `<b>It is home.</b> ${{ plain: 'One more to stand between them and the others.', gland: 'It fires for you again.', sting: 'It has its harpoon ready.', cilia: 'It beats again.', eater: 'It is hungry.', light: 'It shines again.', drum: 'It listens again.', nerve: 'It feels you again.', ink: 'It is dark with ink.', jelly: 'Your coat is thicker again.' }[organ]}`
+export const turned = 'It held out as long as it could. <b>Now it is one of them.</b>'
+export const breach = () => '<b>It is through.</b> Every ten that follow it cost you a cell. Burst them while they pour in!'
 export const healed = (fact, kind) => `<b>What got in stays in.</b> From now on your line knows the ${COLOUR[kind] || ''} ones: two of them are enough. ${fact}`
 
 /** What one sees in a medusa, and why. */
@@ -57,7 +61,8 @@ export function hatched({ name, organs, knows }, burst, best) {
 export const about = `<h2>What stays in the line</h2>
 <p>The germline is the line of cells that runs from egg to egg, through every animal that ever lived. Whatever gets into it is handed down to everyone after.</p>
 <p>That has happened to us, often. About eight per cent of the human genome is what is left of retroviruses that got into somebody’s germline. Most of it lies still. Some of it was put to use: syncytin, a protein that helps to build the placenta, was part of a virus’s coat.</p>
+<p>Viruses carry things off, too. The gene with which Rous sarcoma virus gives chickens tumours is one of the chicken’s own; the virus had picked it up on the way.</p>
 <p>And what got in once helps against the next. Bacteria store pieces of the viruses they survive and cut whatever matches (CRISPR). In animals, small RNAs made from the remains of old intruders guard the germline itself.</p>
 <p>The chain in this game really evolves. Each one descends from the cells of the one before that outlived their neighbours. Nothing in it knows how you play; what you leave alive has the children.</p>
 <p>The six kinds are real and live in fresh water, and one tells them apart as you do: by the spiral of <i>Spirogyra</i>, the two stars of <i>Zygnema</i>, the band of <i>Ulothrix</i>, the beads of <i>Anabaena</i>, the net of <i>Oedogonium</i>, the ribs of <i>Fragilaria</i>. What hatches in the end is modelled on an ephyra, a young jellyfish.</p>
-<p class="quiet">Eight per cent: International Human Genome Sequencing Consortium, <i>Nature</i> 409 (2001). Syncytin: Mi and others, <i>Nature</i> 403 (2000). CRISPR: Barrangou and others, <i>Science</i> 315 (2007). Small RNAs: Brennecke and others, <i>Cell</i> 128 (2007). Koalas: Tarlinton and others, <i>Nature</i> 442 (2006).</p>`
+<p class="quiet">Eight per cent: International Human Genome Sequencing Consortium, <i>Nature</i> 409 (2001). Syncytin: Mi and others, <i>Nature</i> 403 (2000). What a virus carried off: Stehelin and others, <i>Nature</i> 260 (1976). CRISPR: Barrangou and others, <i>Science</i> 315 (2007). Small RNAs: Brennecke and others, <i>Cell</i> 128 (2007). Koalas: Tarlinton and others, <i>Nature</i> 442 (2006).</p>`

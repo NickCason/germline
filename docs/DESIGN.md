@@ -11,9 +11,10 @@ A living chain winds towards your egg. Its tail pushes, and nothing holds the fr
 3. After each chain your egg divides. **You choose what the new cell becomes.**
 4. The next chain descends from the cells that survived you longest. **It adapts to how you play.**
 5. If the head gets in, one of your cells is lost. What got in stays in: **from then on two of its kind are enough.**
+   And the next chain carries one of your lost cells with it: burst a cell right beside it and it comes home. It holds out for half a minute, then it is one of them.
 6. Hold out for ten generations and it hatches: a medusa shaped by your choices. It lays the next egg, and the line goes on.
 
-Nothing is bought, nothing is rerolled, nobody is revived.
+Nothing is bought, nothing is rerolled. What is lost comes back only if you go and get it.
 
 ## Why it is called that
 
@@ -24,8 +25,9 @@ viruses that got in. Some of it was put to use: syncytin, a protein the placenta
 ## Balance (what Nick asked for: "Gameloop balance needs work, but keep it satisfying")
 
 - Skill decides, not numbers that grow. No cell of the chain ever has more than two walls.
-- Three made-up players run through the rules in the test bench: a beginner (slow, takes the first good spot), a decent one, a sharp one (looks two bursts ahead). Wanted, of a first line:
-  beginner reaches generation 4 to 5, decent 7 to 8 with a hatch now and then, sharp hatches more often than not. Nobody loses the first two chains. Nobody wins by not playing.
+- Four made-up players run through the rules in the test bench: a newcomer (slow, takes any good spot), a beginner, a decent one, a sharp one (looks two bursts ahead). Wanted, of a first line:
+  newcomer reaches generation 4, beginner 5 to 6, decent 8 to 10 and hatches four times in ten, sharp four times in five. Hardly anybody loses the first two chains. Nobody wins by not playing.
+- It gets harder without a cliff: a new kind and a second chain never arrive in the same generation, and the tenth is the hardest of all.
 - Every single shot should do something one can see. A burst every one to two shots. A reaction of two or more every ten seconds or so, a big one once a chain.
 - Losing a cell hurts and helps: the comeback has to be worth it, never worth aiming for.
 - A chain takes 40 to 70 seconds, a line of ten generations about ten minutes.
