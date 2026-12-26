@@ -22,7 +22,7 @@ The germline is the line of cells that carries life from one generation to the n
 viruses that got in. Some of it was put to use: syncytin, a protein the placenta cannot do without, was once a virus's. In animals the germline guards itself with small pieces of what got in before
 (piRNA), and bacteria do the same with CRISPR: the memory of an invasion is the weapon against the next.
 
-## Balance (what Nick asked for: "Gameloop balance needs work, but keep it satisfying")
+## Balance
 
 - Skill decides, not numbers that grow. No cell of the chain ever has more than two walls.
 - Four made-up players run through the rules in the test bench: a newcomer (slow, takes any good spot), a beginner, a decent one, a sharp one (looks two bursts ahead). Wanted, of a first line:
