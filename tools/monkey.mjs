@@ -7,6 +7,7 @@ const c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: !!to
 p.on('pageerror', (e) => { const k = String(e.stack || e).split('\n').slice(0, 2).join(' '); if (!seen.has(k)) seen.set(k, did.slice(-6)) })
 p.on('console', (m) => { if (m.type() === 'error' && !seen.has(m.text())) seen.set(m.text(), did.slice(-6)) })
 await p.goto(process.env.URL || 'http://127.0.0.1:5340/')
+await p.evaluate(() => { localStorage['germline.family'] = JSON.stringify([1, 2, 3].map((i) => ({ seed: i * 7919, organs: { gland: 1, sting: i, light: 1, jelly: i % 2 }, knows: { [i]: 1 }, gen: 10, name: 'Lucerna ' + i }))) }); await p.reload() // a family, so that its page is among what it sees
 await p.waitForFunction('window.app && app.slide.t > .1', null, { timeout: 60000 })
 await p.evaluate(() => { app.run.gen = 9; app.run.start() }) // near the end, so that a hatching is among what it sees
 const spot = (r) => p.evaluate((r) => {
@@ -16,7 +17,7 @@ const spot = (r) => p.evaluate((r) => {
   return [u * innerWidth, v * innerHeight]
 }, r)
 for (let i = 0; i < count; i++) {
-  states.add(await p.evaluate(() => app.run.state + (app.buds ? '+buds' : '') + (document.getElementById('page').hidden ? '' : '+page')))
+  states.add(await p.evaluate(() => app.run.state + (app.buds ? '+buds' : '') + (app.slide.album ? '+family' : '') + (document.getElementById('page').hidden ? '' : '+page')))
   const what = rnd(20)
   if (what < 9) {
     const [x, y] = (await spot(rnd())) || [rnd(w), rnd(h)]
@@ -27,7 +28,7 @@ for (let i = 0; i < count; i++) {
     const all = await p.$$('button, #scale'), e = all[rnd(Math.max(1, all.length))]
     if (e) { did.push('"' + ((await e.textContent().catch(() => '')) || 'scale').slice(0, 24) + '"'); await e.click({ timeout: 900, force: true }).catch(() => {}) }
   } else if (what < 15) {
-    const k = [' ', '1', '2', '3', 'Escape', 'Enter', 'Tab'][rnd(7)]
+    const k = [' ', '1', '2', '3', 'Escape', 'Enter', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp'][rnd(10)]
     did.push('key ' + k); await p.keyboard.press(k).catch(() => {})
   } else if (what < 16) {
     const W = 340 + rnd(1300), H = 320 + rnd(700)

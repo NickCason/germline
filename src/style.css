@@ -15,7 +15,7 @@ a { color: inherit; text-underline-offset: 3px; }
 #title { position: absolute; left: var(--edge); bottom: calc(var(--strip) + 6px); pointer-events: none; transition: opacity .9s; }
 h1 { font-weight: 400; font-size: clamp(58px, 9.5vw, 168px); line-height: .84; letter-spacing: -.035em; margin-left: -.045em; }
 #title p { font-size: clamp(17px, 1.35vw, 23px); max-width: 27em; margin-top: 14px; }
-body:not(.fresh) #title { opacity: 0; }
+body:not(.fresh) #title, body.paged #title { opacity: 0; }
 
 #side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
 #tools { display: flex; gap: 18px; font-size: 15px; line-height: 1.2; pointer-events: auto; }
@@ -51,9 +51,22 @@ body.paged #tools { pointer-events: none; }
 #page .quiet { color: var(--quiet); font-size: 15px; }
 .go { display: inline-block; font-size: clamp(21px, 1.8vw, 29px); font-weight: 500; border-bottom: 2px solid; padding: 4px 0 2px; margin: 14px 28px 0 0; }
 .go:hover { border-width: 3px; margin-bottom: -1px; }
+.go:disabled { opacity: .45; }
+
+/* the family: names under those who swim there */
+#page.album { background: none; padding-top: max(3.4vh, 22px); overflow: hidden; }
+#page.album > div { display: flex; align-items: baseline; gap: 22px; max-width: none; margin: 0; }
+#page.album h2 { font-size: clamp(30px, 3.2vw, 52px); margin: 0; }
+#page.album p { flex: 1; margin: 0; color: #cfd8d6; }
+#page.album .go { margin: 0; }
+.kin { position: absolute; transform: translateX(-50%); display: flex; align-items: flex-end; justify-content: center; text-align: center; line-height: 1.15; border-radius: 12px; }
+.kin i { padding-bottom: 8px; text-shadow: 0 0 8px #000; }
+.kin:hover i { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 
 @media (pointer: coarse) { body:not(.fresh) #tools { display: none; } }
 @media (max-width: 700px) {
+  #page.album p { display: none; }
+  #page.album h2 { flex: 1; }
   #page.plate { background: linear-gradient(transparent 30%, rgb(0 0 0 / .72) 56%); padding-top: 50vh; }
   :root { --strip: 112px; }
   html { font-size: 16px; }

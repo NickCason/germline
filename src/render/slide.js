@@ -8,7 +8,7 @@ import { Medusa } from './medusa.js'
 
 const ORGAN = ['plain', 'gland', 'sting', 'cilia', 'eater', 'light', 'drum', 'nerve', 'ink', 'jelly']
 export const KIND = [[0.42, 1, 0.1], [1, 0.46, 0.055], [0.07, 0.78, 1], [1, 0.13, 0.3], [0.46, 0.27, 1], [0.7, 0.78, 0.86]]
-const CELLS = 400, BITS = 1400, THREADS = 1200, DUST = 48, WARM = [1, 0.8, 0.5]
+const CELLS = 400, BITS = 1400, THREADS = 4000, DUST = 48, WARM = [1, 0.8, 0.5]
 // Every generation lies on another part of the slide, in another light: from the blue of the first to the gold in which it hatches.
 const LIGHT = [[0.85, 1.0, 1.15], [0.75, 1.15, 1.05], [0.8, 1.3, 0.8], [1.2, 1.2, 0.62], [1.55, 1.0, 0.55], [1.7, 0.78, 0.62], [1.5, 0.7, 1.05], [1.0, 0.75, 1.6], [0.7, 0.95, 1.8], [1.9, 1.35, 0.6]], GRAIN = [0.21, 0.17, 0.26, 0.2, 0.31, 0.16, 0.24, 0.35, 0.19, 0.14]
 const { min, max, abs, sin, cos, atan2, hypot, PI, exp, random } = Math, mix = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => min(b, max(a, x))
@@ -20,6 +20,7 @@ export class Slide {
     this.p = { cell: P(S.CELL_V, S.CELL_F, 'cell'), head: P(S.HEAD_V, S.HEAD_F, 'head'), egg: P(S.EGG_V, S.EGG_F, 'egg'), bit: P(S.BIT_V, S.BIT_F, 'bit'), thread: P(S.THREAD_V, S.THREAD_F, 'thread'), deep: P(QUAD, S.DEEP_F, 'deep'), way: P(S.WAY_V, S.WAY_F, 'way'), dustStep: P(QUAD, S.DUST_STEP_F, 'dustStep'), dust: P(S.DUST_V, S.DUST_F, 'dust'), down: P(QUAD, S.DOWN_F, 'down'), up: P(QUAD, S.UP_F, 'up'), last: P(QUAD, S.LAST_F, 'last'), copy: P(QUAD, S.COPY_F, 'copy'), strand: P(S.THREAD_V, S.STRAND_F, 'strand'), medusa: Medusa.program(gl) }
     this.kin = [] // those who hatched before: they drift far below, out of focus
     this.child = null // the one that is hatching now
+    this.album = null // all of them at once, instead of everything else
     this.fluid = new Fluid(gl)
     this.none = gl.createVertexArray()
     this.vCell = this._vao(this.cells.byteLength, [4, 4, 4, 4], 1); this.vBit = this._vao(this.small.byteLength, [4, 4], 1); this.vLine = this._vao(this.lines.byteLength, [4, 4], 1)
@@ -38,12 +39,15 @@ export class Slide {
   shape(w, h, field) {
     const { gl } = this
     if (this.hdr) { for (const x of [this.hdr, this.far, ...this.low, ...this.high]) (gl.deleteTexture(x.t.t), gl.deleteFramebuffer(x.f.f)) }
-    this.w = w; this.h = h; this.field = field
+    this.w = w; this.h = h
     const make = (w, h, f) => { const t = texture(gl, w, h, f, { linear: true }); return { t, f: target(gl, [t]) } }
     this.hdr = make(w, h, 'rgba16f'); this.low = []; this.high = []; this.far = make(Math.ceil(w / 3), Math.ceil(h / 3), 'r11f')       // the empty water is soft: a third of the size will do
     let a = w, b = h
     for (let i = 0; i < 6 && min(a, b) > 12; i++) { a = max(2, a >> 1); b = max(2, b >> 1); this.low.push(make(a, b, 'r11f')) }
     this.high = this.low.slice(0, -1).map((l) => make(l.t.w, l.t.h, 'r11f'))
+    const F = this.field
+    if (F && F.W === field.W && F.H === field.H && F.ox === field.ox && F.oy === field.oy) return       // only the picture has become coarser or finer: water, camera and groove stay as they are
+    this.field = field
     this.fluid.shape(field.W, field.H, 6.5)
     this.fluid.box = [(-(field.ox || 0) * 2) / field.W, (-(field.oy || 0) * 2) / field.H, 2 / field.W, 2 / field.H]
     this.home = { x: field.ox || 0, y: field.oy || 0, k: 1 }; this.eye = { ...this.home }
@@ -141,8 +145,8 @@ export class Slide {
 
   // -------------------------------------------------- one picture
 
-  /** look: cells that would burst, as [lane, [[indices], ...]]; pointer: where it is in the field. */
-  draw(run, dt, { look = null, pointer = null, quiet = false, buds = null, tokens = null } = {}) {
+  /** look: cells that would burst, as [lane, [[indices], ...], the cell pointed at, what it would become]; pointer: where it is in the field; bare: the chain and the egg are not there, only water and whoever has hatched. */
+  draw(run, dt, { look = null, pointer = null, quiet = false, buds = null, tokens = null, bare = false } = {}) {
     const { gl, p, field } = this, { W, H } = field, E = this.eye, G = this.want || this.home, glide = 1 - exp(-dt * 3.2)
     this.t += dt
     E.x += (G.x - E.x) * glide; E.y += (G.y - E.y) * glide; E.k *= Math.pow(G.k / E.k, glide)
@@ -151,10 +155,12 @@ export class Slide {
     if (this.of !== run.chains) this._groove(run)
     this.shown = min(1, this.shown + dt * 0.8); this.beat *= exp(-dt * 9); this.shake *= exp(-dt * 6)
     for (let i = 0; i < 3; i++) this.flash[i] *= exp(-dt * 7)
-    this.iris.r += (this.iris.to - this.iris.r) * (1 - exp(-dt * (this.iris.to > this.iris.r ? 1.5 : 4)))
+    this.iris.r = max(1e-4, this.iris.r + (this.iris.to - this.iris.r) * (1 - exp(-dt * (this.iris.to > this.iris.r ? 1.5 : 4))))
+    { const [u, v] = this.iris.r > 1.9 ? [0.5, 0.5] : this.over(...(bare && this.child ? [this.child.x, this.child.y] : this.eggNow)); this.iris.x = u; this.iris.y = 1 - v }      // it closes on what matters
     const near = max(0, ...run.chains.map((c) => (c.head.alive && c.links.length ? c.reach : c.links.length ? 1.1 : 0)))
     this.fear += (clamp((near - 0.72) / 0.28) - this.fear) * (1 - exp(-dt * 3))
     if (pointer) { this.gaze[0] += (pointer[0] / W - this.gaze[0]) * dt * 0.8; this.gaze[1] += (pointer[1] / H - this.gaze[1]) * dt * 0.8 }
+    if (this.calm) { this.shake = 0; for (let i = 0; i < 3; i++) this.flash[i] = min(this.flash[i], 0.03) }       // whoever does not want things to shake and flash
     const k = this.shake * this.shake * 0.35
     const ex = E.x + this.gaze[0] * 0.3 - k * sin(t * 71), ey = E.y + this.gaze[1] * 0.3 - k * sin(t * 93 + 1), view = [(2 * E.k) / W, (-2 * E.k) / H, (-ex * 2 * E.k) / W, (ey * 2 * E.k) / H], common = { uView: view, uT: t, uPx: px }
 
@@ -162,7 +168,7 @@ export class Slide {
     let n = 0
     const o = {}, D = this.cells, plan = new Map(), held = []
     if (look) look[1].forEach((g, d) => g.forEach((i) => { const l = run.chains[look[0]].links[i]; l && plan.set(l.id, 1 - min(0.55, d * 0.22)) }))
-    for (const c of run.chains) {
+    if (!bare) for (const c of run.chains) {
       const L = c.links
       for (let i = 0; i < L.length && n < CELLS; i++) {
         const l = L[i]
@@ -172,11 +178,12 @@ export class Slide {
         const front = f && !f.open && f.s - l.s < 1.75 ? (f.s + l.s) / 2 : l.s + l.len * 0.5, back = r && !l.open && l.s - r.s < 1.75 ? (l.s + r.s) / 2 : l.s - l.len * 0.5
         const hx = clamp((front - back) / 2, 0.08, 0.86), at = (front + back) / 2
         v.mix = min(1, (v.mix ?? 1) + dt * 4.6); v.jolt = (v.jolt || 0) * exp(-dt * 7); v.sq = mix(v.sq ?? 0.46, clamp(0.46 * Math.pow(0.5 / max(hx, 0.2), 0.62), 0.31, 0.6), 1 - exp(-dt * 26)); v.look = mix(v.look || 0, plan.get(l.id) || 0, 1 - exp(-dt * 22))
-        v.wob = (v.wob || 0) + ((v.jolt || 0) * 40 - (v.wob || 0) * 0) * 0
+        if (look && l.id === look[2]) v.as = look[3]                                    // pointed at: what it would become begins to show
+        v.peek = mix(v.peek || 0, look && l.id === look[2] ? 1 : 0, 1 - exp(-dt * 20)); const peek = v.peek > 0.03 && v.mix >= 1 && !l.doom && v.as !== l.kind
         c.path.at(at, o)
         const w = sin(t * 1.6 + l.id * 1.7) * 0.022 + (v.jolt > 0.02 ? v.jolt * 0.10 * sin(t * 46 + l.id) : 0), x = o.x - sin(o.a) * w, y = o.y + cos(o.a) * w
         v.x = x; v.y = y; v.a = o.a
-        D.set([x, y, o.a, o.k, hx - 0.012, (v.sq + (v.jolt || 0) * 0.05) * (0.55 + 0.45 * min(1, l.len)), l.kind, v.from ?? l.kind, v.mix, l.doom ? clamp(1 - l.doom / 0.12) : 0, v.look * (0.75 + 0.25 * sin(t * 11)), (l.id * 0.618034) % 1, l.genes, l.walls, clamp((l.like - 1.2) / 1.2), 0], n++ * 16)
+        D.set([x, y, o.a, o.k, hx - 0.012, (v.sq + (v.jolt || 0) * 0.05) * (0.55 + 0.45 * min(1, l.len)), peek ? v.as : l.kind, peek ? l.kind : v.from ?? l.kind, peek ? v.peek * (0.50 + 0.05 * sin(t * 7)) : v.mix, l.doom ? clamp(1 - l.doom / 0.12) : 0, v.look * (0.75 + 0.25 * sin(t * 11)), (l.id * 0.618034) % 1, l.genes, l.walls, clamp((l.like - 1.2) / 1.2), peek ? v.peek : 0], n++ * 16)
         const sp = l.v - c.speed * 0.5
         if (abs(sp) > 0.7 && l.s > 0 && (l.id + this.tick) % 2 === 0) this.fluid.stir(x, y, 0.55, { px: cos(o.a) * sp * dt * 9, py: sin(o.a) * sp * dt * 9 })
       }
@@ -190,7 +197,7 @@ export class Slide {
     // ---- tags in flight, shreds, threads
     let m = 0
     const Q = this.small, g0 = this.brood.get(0) || { x: 0, y: 0 }
-    for (const f of run.flights) {
+    if (!bare) for (const f of run.flights) {
       const l = run.chains[f.lane].links.find((l) => l.id === f.id), v = l?.vis
       if (!v) continue
       const e = clamp(f.t / f.time), q = e * e * (1.6 - 0.6 * e), sx = g0.x + cos(this.aim) * g0.r, sy = g0.y + sin(this.aim) * g0.r, dx = v.x - sx, dy = v.y - sy, b = sin(q * PI) * 0.10 * ((f.id % 2) * 2 - 1), x = sx + dx * q - dy * b, y = sy + dy * q + dx * b
@@ -208,13 +215,13 @@ export class Slide {
     for (const h of this.threads) if (z < THREADS) this.lines.set([h.x, h.y, h.X, h.Y, clamp(h.t / 0.07), clamp((h.t - 0.1) / 0.32), 1, h.eat ? 0.45 : 0.75], z++ * 8)
 
     // ---- those who have hatched
-    const medusae = this.child ? [...this.kin, this.child] : this.kin
-    for (const j of medusae) { if (j.far) { const e = 1 - exp(-dt * 0.7); j.sharp += (0 - j.sharp) * e; j.bright += (0.085 - j.bright) * e; j.size += (6.4 - j.size) * e } j.step(dt, this.fluid, j === this.child) }
+    const medusae = this.album || (this.child ? [...this.kin, this.child] : this.kin)
+    for (const j of medusae) { if (j.far) { const e = 1 - exp(-dt * 0.7); j.sharp += (0 - j.sharp) * e; j.bright += (0.055 - j.bright) * e; j.size += (6.4 - j.size) * e } j.step(dt, this.fluid, this.album ? medusae.length < 13 : j === this.child) }
     let y0 = z
-    for (const j of medusae) for (const l of j.lines()) if (z < THREADS) this.lines.set([...l.slice(0, 5), l[5], l[6], j === this.child ? 1 : 0.2], z++ * 8)
+    for (const j of medusae) for (const l of j.lines()) if (z < THREADS) this.lines.set([...l.slice(0, 5), l[5], l[6], this.album || j === this.child ? 1 : 0.2], z++ * 8)
 
     // ---- water and dust
-    if (!quiet) this._breathe(run, dt)
+    if (!quiet && !bare) this._breathe(run, dt)
     this.fluid.step(min(dt, 1 / 30))
     gl.bindVertexArray(this.none)
     const F = this.fluid, unit = [1 / W, -1 / H]
@@ -228,17 +235,17 @@ export class Slide {
     p.deep.use(common).set({ uDye: F.dye.t[0], uV: F.v.t[0], uField: [W, H, field.ox || 0, field.oy || 0], uEye: [ex, ey, E.k], uGaze: this.gaze, uTint: this.tint, uGrain: this.grain }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     bind(gl, this.hdr.f); p.copy.use({ uS: this.far.t }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-    if (this.kin.length) { for (const j of this.kin) j.draw(gl, p.medusa, common) }
-    this.ways.forEach((w, i) => { const c = run.chains[i]; gl.bindVertexArray(w.vao); p.way.use(common).set({ uWay: [c.path.length, c.links.length ? c.head.s : c.path.length + 9, this.fear, this.shown] }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, w.n) })
+    for (const j of this.album || this.kin) j.draw(gl, p.medusa, common)
+    if (!bare) this.ways.forEach((w, i) => { const c = run.chains[i]; gl.bindVertexArray(w.vao); p.way.use(common).set({ uWay: [c.path.length, c.links.length ? c.head.s : c.path.length + 9, this.fear, this.shown] }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, w.n) })
     gl.bindVertexArray(this.none)
-    if (!this.gone) this._egg(run, common)
-    if (this.child) this.child.draw(gl, p.medusa, common)
+    if (!this.gone && !bare) this._egg(run, common)
+    if (this.child && !this.album) this.child.draw(gl, p.medusa, common)
     if (buds) for (const b of buds) this._bud(b, common)
     if (n) { gl.bindVertexArray(this.vCell.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vCell.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, n * 16); p.cell.use(common); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n) }
     gl.bindVertexArray(this.none)
     for (const h of held) this._bud(h, common)
     for (const h of this.homing) this._bud(h, common)
-    for (const c of run.chains) {
+    if (!bare) for (const c of run.chains) {
       const h = c.head, gone = h.alive ? (c.links.length ? 0 : clamp((this.lone?.[c.lane] || 0) * 1.6)) : 1
       if (!c.links.length) ((this.lone ||= {})[c.lane] = (this.lone[c.lane] || 0) + dt); else if (this.lone) this.lone[c.lane] = 0
       if (gone >= 1 || h.s < -3) continue

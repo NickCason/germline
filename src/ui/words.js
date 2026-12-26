@@ -1,6 +1,6 @@
 // Everything the page says.
 export const NTH = ['', 'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth', 'Eleventh', 'Twelfth']
-export const nth = (g) => NTH[g] || `${g}th`
+export const nth = (g) => NTH[g] || g + ((g % 100 > 10 && g % 100 < 14 ? 0 : ['', 'st', 'nd', 'rd'][g % 10]) || 'th')
 const TEN = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 export const touch = () => matchMedia('(pointer: coarse)').matches
 
@@ -51,11 +51,23 @@ export const healed = (fact, kind) => `<b>What got in stays in.</b> From now on 
 const SEEN = { sting: 'long threads that sting', cilia: 'combs that break the light into colours', eater: 'a frilled mouth', light: 'a lamp at the tip of every arm', drum: 'stones to hear with', nerve: 'a ring of nerve that sparks', ink: 'a stomach dark with ink', jelly: 'a thick bell' }
 export const KINDS = ['Spirogyra', 'Zygnema', 'Ulothrix', 'Anabaena', 'Oedogonium', 'Fragilaria']
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`)
-export function hatched({ name, organs, knows }, burst, best) {
-  const has = Object.keys(SEEN).filter((k) => organs[k]), in_ = Object.keys(knows).map((k) => `<i>${KINDS[k]}</i>`)
-  return `<h2>It hatches.</h2><p><b><i>${name}</i></b>, the first of its kind. ${has.length ? `It has ${list(has.map((k) => SEEN[k]))}, because that is what you chose.` : 'It has nothing it could do without, because that is what you chose.'}</p>
-<p>${in_.length ? `The coloured spots are not its own: ${list(in_)} got in once, and ${in_.length > 1 ? 'they stay' : 'it stays'} in the family.` : 'Nothing ever got in. There is not a spot on it.'}</p>
+const has = (organs) => Object.keys(SEEN).filter((k) => organs[k]).map((k) => SEEN[k])
+const built = ({ organs }) => (has(organs).length ? `It has ${list(has(organs))}, because that is what you chose.` : 'It has nothing it could do without, because that is what you chose.')
+const spots = ({ knows }) => {
+  const in_ = Object.keys(knows).map((k) => `<i>${KINDS[k]}</i>`)
+  return in_.length ? `The coloured spots are not its own: ${list(in_)} got in once, and ${in_.length > 1 ? 'they stay' : 'it stays'} in the family.` : 'Nothing ever got in. There is not a spot on it.'
+}
+export const hatched = (o, burst, best) => `<h2>It hatches.</h2><p><b><i>${o.name}</i></b>, the first of its kind. ${built(o)}</p><p>${spots(o)}</p>
 <p class="quiet">Ten generations. ${burst.toLocaleString('en')} of the others burst; the longest reaction had ${best} steps.</p>`
+/** One of the family, seen again. */
+export const member = (o, i) => `<h2><i>${o.name}</i></h2><p>${built(o)}</p><p>${spots(o)}</p><p class="quiet">The ${nth(i + 1).toLowerCase()} of your family${o.mother ? `, daughter of <i>${o.mother}</i>` : ''}.</p>`
+export const family = (n) => `<h2>Your family</h2><p>${n === 1 ? 'One of them has hatched so far.' : `${TEN[n] || n} of them have hatched.`}</p>`
+export const under = (o) => `with ${has(o.organs).length ? list(has(o.organs)) : 'nothing it could do without'}`
+
+/** The end of a line. */
+export function ended(gen, organs, burst, longest, best) {
+  return `<h2>Your line ends in its ${nth(gen).toLowerCase()} generation.</h2><p>This is what it was becoming. ${has(organs).length ? `It would have had ${list(has(organs))}.` : 'You had not chosen anything for it yet.'}</p>
+<p class="quiet">${burst.toLocaleString('en')} of the others burst; the longest reaction had ${longest} ${longest === 1 ? 'step' : 'steps'}.${best > gen ? ` Once you came as far as the ${nth(best).toLowerCase()} generation.` : ''}</p>`
 }
 
 export const about = `<h2>What stays in the line</h2>

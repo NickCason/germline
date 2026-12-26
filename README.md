@@ -10,7 +10,8 @@ A living chain of cells winds towards your egg. Tap one of its cells and it turn
 - **The others adapt.** Each chain descends from the cells of the one before that outlived their neighbours. Nothing in the code knows how you play; whoever uses stingers a lot will meet slime.
 - **What gets in stays in.** If the head gets through, you lose cells. But from then on your line knows its kind.
 - **They take one of yours with them.** The next chain carries a cell you have lost. Burst something right beside it and it swims home; leave it too long and it is one of them.
-- **After ten generations it hatches:** a young jellyfish, shaped by what you chose. It lays the next egg, and the line goes on.
+- **After ten generations it hatches:** a young jellyfish, shaped by what you chose. It lays the next egg, and the line goes on. Whoever has hatched stays in the family, can be looked at again, and leaves a plate to keep.
+- **A line that ends early** shows what it was becoming.
 
 Nothing is bought and nothing is rolled again. What is lost comes back only if you go and get it.
 
@@ -23,6 +24,7 @@ It began as a clone of a game that only existed in an advertisement. This is wha
 - **It really adapts.** `node tools/adapt.mjs` plays the same player with one kind of organ only and counts which genes spread, compared with a line bred without selection.
 - **The picture** is WebGL 2 without libraries (`src/render/`): every cell is a shape worked out in its shader, the water is a small fluid simulation that carries dust and colour, light spills in six steps. On a weak card the picture gets coarser before it gets slower, and sharp again when there is time (`src/pace.js`).
 - **The sound** is made on the spot (`src/sound/`): every kind has its note, every step of a reaction climbs, and all of it is taken from the chord that is just sounding.
+- **It can be played** with a mouse, a finger, or the keyboard alone (arrows, Enter, Space). Where the system asks for less motion, nothing shakes or flashes. Every kind can be told by its shape, not only by its colour.
 - No server, no accounts, nothing is sent anywhere. About 40 kB of code and one typeface.
 
 ## Running it

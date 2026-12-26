@@ -21,7 +21,7 @@ void main(){
   float arm=max(abs(y)-W,max(x-.87,-x)),lob=length(vec2(x-.905,abs(y)-.072-thick*.4))-(.078+thick*.35),disc=r/open-.47;
   float d=smin(smin(arm,lob,.085),disc,.09);d=max(d,-(length(vec2(x-1.02,y*1.25))-.058));d*=.92;
   float in_=smoothstep(px+.004,-px-.004,d),lamp=.80+.38*dot(p/max(r,1e-3),vec2(-.45,-.85));
-  vec3 pale=vec3(.80,.93,1.),warm=vec3(1.,.74,.46),mine=normalize(pale*.9+warm*.55*uO3.x+vec3(1.,.40,.42)*.85*uO1.x+vec3(.35,.85,1.)*.9*uO1.y+vec3(1.,.42,.62)*.8*uO1.z+vec3(1.,.82,.38)*.9*uO1.w+vec3(.55,.62,1.)*.7*uO2.x+vec3(.40,.60,1.)*.9*uO2.y+vec3(.62,.30,1.)*.9*uO2.z+vec3(.55,.95,.95)*.7*uO2.w)*1.45;mine=max(mix(vec3(dot(mine,vec3(.33))),mine,1.55),.05);vec3 col=vec3(0.);
+  vec3 pale=vec3(.80,.93,1.),warm=vec3(1.,.74,.46),mine=normalize(pale*.9+warm*.55*uO3.x+vec3(1.,.40,.42)*.85*uO1.x+vec3(.35,.85,1.)*.9*uO1.y+vec3(1.,.42,.62)*.8*uO1.z+vec3(1.,.82,.38)*.9*uO1.w+vec3(.55,.62,1.)*.7*uO2.x+vec3(.40,.60,1.)*.9*uO2.y+vec3(.62,.30,1.)*.9*uO2.z+vec3(.55,.95,.95)*.7*uO2.w)*1.45;mine=max(mix(vec3(dot(mine,vec3(.33))),mine,2.6),.10);vec3 col=vec3(0.);
   vec3 ink=mix(vec3(1.,.42,.55),vec3(.52,.26,1.),clamp(uO2.z*.5,0.,1.));
   float e=1./(1.+soft*14.),w=.016+px;
   col+=mix(mine,vec3(1.),.25)*(gauss(d+.010,.010+px)*lamp*.62*e+gauss(d+.045,.018+px)*.13*e);
@@ -50,27 +50,29 @@ void main(){
 }`.replace('PI_4', '.7853982')
 
 export class Medusa {
-  /** o: { organs: {name: how many}, knows: {kind: how often}, seed } */
+  /** o: { organs: {name: how many}, knows: {kind: how often}, seed }; most: how far it unfolds, for one that has not hatched. */
   constructor(o) {
-    Object.assign(this, { ...o, x: 0, y: 0, a: 0.2, size: 4.1, t: 0, open: 0, beat: 0, sharp: 1, bright: 1, vx: 0, vy: 0, way: o.seed % 6.28 })
+    Object.assign(this, { ...o, x: 0, y: 0, a: 0.2, size: 4.1, t: 0, open: 0, most: o.most || 1, beat: 0, sharp: 1, bright: 1, vx: 0, vy: 0, way: o.seed % 6.28 })
     const g = (k) => o.organs[k] || 0
     this.rays = 6 + (o.seed % 3) + min(2, g('jelly')) + (g('drum') ? 1 : 0)
     this.threads = Array.from({ length: this.rays * (1 + min(2, g('sting'))) }, (_, i) => ({ i, n: 9 + 5 * min(3, g('sting')), p: null }))
     this.u = { uO1: [g('sting'), g('cilia'), g('eater'), g('light')], uO2: [g('drum'), g('nerve'), g('ink'), g('jelly')], uK1: [0, 1, 2, 3].map((k) => o.knows[k] || 0), uK2: [o.knows[4] || 0, o.knows[5] || 0, 0, 0] }
   }
   step(dt, fluid, here = true) {
+    const big = this.size / 4.1
     this.t += dt
-    this.open = min(1, this.open + dt * 0.32)
+    if (this.to !== undefined) this.bright += (this.to - this.bright) * (1 - exp(-dt * 4))
+    this.open = min(this.most, this.open + dt * 0.32)
     const T = 1.9, f = (this.t % T) / T, was = this.beat
     this.beat = f < 0.26 ? sin((f / 0.26) * PI * 0.5) : exp(-(f - 0.26) * 4.6)                                  // it draws itself in quickly and opens slowly
     const push = max(0, this.beat - was) / max(dt, 1e-3)
     this.way += sin(this.t * 0.23 + this.seed) * dt * 0.35
-    this.vx += cos(this.way) * push * dt * 0.42; this.vy += sin(this.way) * push * dt * 0.42
+    this.vx += cos(this.way) * push * dt * 0.42 * big; this.vy += sin(this.way) * push * dt * 0.42 * big
     const d = exp(-dt * 0.8); this.vx *= d; this.vy *= d
     if (this.home) { this.vx += (this.home[0] - this.x) * dt * 0.10; this.vy += (this.home[1] - this.y) * dt * 0.10 }
     this.x += this.vx * dt; this.y += this.vy * dt; this.a += dt * (0.05 + 0.05 * sin(this.t * 0.17))
     const R = this.size * (0.35 + 0.65 * this.open) * (1 - 0.24 * this.beat)
-    if (fluid && here) for (let i = 0; i < this.rays; i++) { const b = this.a + (i / this.rays) * 2 * PI, k = (push * 1.3 - 0.35) * this.open; fluid.stir(this.x + cos(b) * R * 0.9, this.y + sin(b) * R * 0.9, 1.0, { px: cos(b) * k * dt * 34, py: sin(b) * k * dt * 34 }) }
+    if (fluid && here) for (let i = 0; i < this.rays; i++) { const b = this.a + (i / this.rays) * 2 * PI, k = (push * 1.3 - 0.35) * this.open; fluid.stir(this.x + cos(b) * R * 0.9, this.y + sin(b) * R * 0.9, max(0.3, big), { px: cos(b) * k * dt * 34 * big, py: sin(b) * k * dt * 34 * big }) }
     // the threads hang from between the arms and lag behind
     const L = 0.34 * this.size / 4
     for (const h of this.threads) {
@@ -96,7 +98,7 @@ export class Medusa {
 /** Every creature gets a name of its own: the first half from what it is most, the second from what got in. */
 export function name({ organs, knows, seed }) {
   const top = Object.entries(organs).filter(([k]) => k !== 'plain').sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)), pick = (a) => a[seed % a.length]
-  const first = { sting: ['Acantha', 'Cnidella', 'Lancea'], cilia: ['Pectina', 'Undula', 'Iridella'], eater: ['Vorella', 'Gulosa', 'Labrea'], light: ['Lucerna', 'Phaniella', 'Candela'], drum: ['Tympana', 'Pulsella', 'Tonella'], nerve: ['Neurella', 'Vigila', 'Mentha'], ink: ['Melania', 'Sepiola', 'Umbrella'], jelly: ['Gelida', 'Vitrella', 'Crassa'], gland: ['Aurantia', 'Ephyra', 'Stellaria'] }
+  const first = { sting: ['Acantha', 'Cnidella', 'Lancea'], cilia: ['Pectina', 'Undula', 'Iridella'], eater: ['Vorella', 'Gulosa', 'Labrea'], light: ['Lucerna', 'Phaniella', 'Candela'], drum: ['Tympana', 'Pulsella', 'Tonella'], nerve: ['Neurella', 'Vigila', 'Mentha'], ink: ['Melania', 'Atramella', 'Umbrella'], jelly: ['Gelida', 'Vitrella', 'Crassa'], gland: ['Aurantia', 'Ephyra', 'Stellaria'] }
   const kinds = Object.keys(knows).map(Number), last = ['spirogyrae', 'zygnemae', 'ulothricis', 'anabaenae', 'oedogonii', 'fragilariae']
   return `${pick(first[top[0]?.[0]] || first.gland)} ${kinds.length === 0 ? 'immaculata' : kinds.length > 2 ? 'versicolor' : last[kinds.at(-1)]}`
 }

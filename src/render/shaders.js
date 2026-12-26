@@ -20,7 +20,7 @@ export const CELL_V = `${COMMON}${QUADS}
 layout(location=0) in vec4 a;   // where, heading, bend
 layout(location=1) in vec4 b;   // half its length, half its width, kind, kind before
 layout(location=2) in vec4 c;   // how far it has changed, how near it is to bursting, how much it is looked at, its own number
-layout(location=3) in vec4 d;   // genes, walls, how uneasy it is, unused
+layout(location=3) in vec4 d;   // genes, walls, how uneasy it is, how much it is pointed at
 out vec2 q;flat out vec4 vA,vB,vC,vD;
 void main(){
   vec2 e=vec2(b.x,b.y)*(1.+c.y*.3)+.62,k=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;
@@ -90,9 +90,9 @@ void main(){
   if(has(g,16.))col+=pale*gauss(p.x,.014+uPx*.5)*in_*.7;
   if(has(g,2.)){float h=atan(p.y,p.x)*2.+t*2.2+n*9.;col+=.5*(.5+.5*cos(h+vec3(0.,2.1,4.2)))*rim*(.6+vD.z*1.6);col+=pale*gauss(d-.10-.05*sin(t*9.+n*50.),.03)*vD.z*.8;}
   if(has(g,64.)){float s=length(p-vec2(-.02,.06));col=mix(col,vec3(.012,.0,.02),smoothstep(.17,.12,s)*in_);col+=vec3(.85,.95,.10)*gauss(s-.165,.022)*in_*(.8+.3*sin(t*3.+n*20.));}
-  col+=mix(A,vec3(1.),.6)*front*in_*1.6;
+  col+=mix(A,vec3(1.),.6)*front*in_*mix(1.6,.22,vD.w);
   // looked at; about to burst
-  float look=vC.z;col+=pale*look*(rim*1.3+.16*in_+exp(-max(d,0.)*7.)*step(0.,d)*.32);
+  float look=vC.z;col+=pale*look*(rim*1.9+in_*(.10+C*S.x*.5)+exp(-max(d,0.)*5.)*step(0.,d)*smoothstep(.60,.12,d)*.62);
   col=mix(col,mix(C,vec3(1.),.75)*(1.4+1.6*doom)*(in_*.75+rim),doom*doom*.85);al=mix(al,max(al,in_*.9),doom);
   o=vec4(col,clamp(al,0.,1.));
 }`
