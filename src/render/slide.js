@@ -100,12 +100,12 @@ export class Slide {
       else if (e.type === 'slip') { const l = c.links.find((l) => l.id === e.id); if (l) { c.path.at(l.s, o); this.bit(o.x, o.y, { size: 0.9, kind: 2, sort: 3, life: 0.4 }) } }
       else if (e.type === 'fire') { this.beat = 1; this.fluid.stir(cos(this.aim) * 1.2, sin(this.aim) * 1.2, 0.5, { px: cos(this.aim) * 7, py: sin(this.aim) * 7 }) }
       else if (e.type === 'sting' || e.type === 'eat') { const v = this.brood.get(e.cell); this.threads.push({ x: v?.x || 0, y: v?.y || 0, X: e.x, Y: e.y, t: 0, eat: e.type === 'eat' }); if (v) v.act = 1 }
-      else if (e.type === 'dazzle') { this.flash = [0.10, 0.10, 0.07]; for (const v of this.brood.values()) if (v.organ === 5) v.act = 1 }
-      else if (e.type === 'breach') { this.flash = [0.22, 0.03, 0.01]; this.shake = 1; this.burst(this.bore[0], this.bore[1], e.kind, 0, 4, 2) }
-      else if (e.type === 'eaten') { this.flash = [0.12, 0.02, 0.01]; this.shake = min(1, this.shake + 0.6); const v = this.brood.get(e.cell); if (v) { v.act = 1; this.burst(v.x, v.y, e.kind, 0, 2) } }
+      else if (e.type === 'dazzle') { this.flash = [0.20, 0.18, 0.10]; for (const v of this.brood.values()) if (v.organ === 5) v.act = 1 }
+      else if (e.type === 'breach') { this.flash = [0.55, 0.07, 0.02]; this.shake = 1; this.burst(this.bore[0], this.bore[1], e.kind, 0, 4, 2) }
+      else if (e.type === 'eaten') { this.flash = [0.34, 0.05, 0.02]; this.shake = min(1, this.shake + 0.6); const v = this.brood.get(e.cell); if (v) { v.act = 1; this.burst(v.x, v.y, e.kind, 0, 2) } }
       else if (e.type === 'in') { this.fluid.stir(this.bore[0], this.bore[1], 0.7, { stain: KIND[e.kind].map((x) => x * 0.35), px: -this.bore[0] * 1.6, py: -this.bore[1] * 1.6 }) }
       else if (e.type === 'grown') { this.beat = 1 }
-      else if (e.type === 'clear') { this.flash = [0.03, 0.035, 0.04] }
+      else if (e.type === 'clear') { this.flash = [0.07, 0.08, 0.09] }
       else if (e.type === 'turned') { const { x, y } = c.path.at(e.s, o); this.bit(x, y, { size: 1.3, kind: e.kind, sort: 3, life: 0.5 }); this.fluid.stir(x, y, 0.5, { whirl: 5, stain: KIND[e.kind].map((k) => k * 0.4) }) }
       else if (e.type === 'freed') {
         const v = this.brood.get(e.cell), { x, y } = c.path.at(e.s, o)
@@ -141,7 +141,7 @@ export class Slide {
   }
 
   hatchBurst() {
-    this.flash = [0.16, 0.15, 0.12]; this.shake = 0.9
+    this.flash = [0.55, 0.5, 0.36]; this.shake = 0.9
     for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283, v = 6 + random() * 5; this.bit(cos(a) * EGG, sin(a) * EGG, { vx: cos(a) * v, vy: sin(a) * v, a, va: (random() - 0.5) * 6, size: 0.6 + random() * 0.4, grow: 0.3, kind: 5, sort: 1, life: 0.9 + random() * 0.7, drag: 3 }) }
     for (let i = 0; i < 90; i++) { const a = random() * 6.283, v = 2 + random() * 10; this.bit(cos(a) * random() * EGG, sin(a) * random() * EGG, { vx: cos(a) * v, vy: sin(a) * v, size: 0.06 + random() * 0.14, kind: random() < 0.5 ? 1 : 5, sort: 2, life: 1 + random() * 1.6, drag: 2.4 }) }
     for (const C of [[0.9, 0.75, 0.5], [0.4, 0.7, 0.9]]) this.fluid.stir((random() - 0.5) * 2, (random() - 0.5) * 2, 1.8, { out: 9, whirl: 5, stain: C.map((c) => c * 0.9) })
@@ -165,7 +165,7 @@ export class Slide {
     const near = max(0, ...run.chains.map((c) => (c.head.alive && c.links.length ? c.reach : c.links.length ? 1.1 : 0)))
     this.fear += (clamp((near - 0.72) / 0.28) - this.fear) * (1 - exp(-dt * 3))
     if (pointer) { this.gaze[0] += (pointer[0] / W - this.gaze[0]) * dt * 0.8; this.gaze[1] += (pointer[1] / H - this.gaze[1]) * dt * 0.8 }
-    if (this.calm) { this.shake = 0; for (let i = 0; i < 3; i++) this.flash[i] = min(this.flash[i], 0.03) }       // whoever does not want things to shake and flash
+    if (this.calm) { this.shake = 0; for (let i = 0; i < 3; i++) this.flash[i] = min(this.flash[i], 0.06) }       // whoever does not want things to shake and flash
     const k = this.shake * this.shake * 0.35
     const ex = E.x + this.gaze[0] * 0.3 - k * sin(t * 71), ey = E.y + this.gaze[1] * 0.3 - k * sin(t * 93 + 1), view = [(2 * E.k) / W, (-2 * E.k) / H, (-ex * 2 * E.k) / W, (ey * 2 * E.k) / H], common = { uView: view, uT: t, uPx: px }
 
@@ -322,6 +322,6 @@ export class Slide {
     L.forEach((l, i) => { bind(gl, l.f); p.down.use({ uS: s.t, uFirst: i ? 0 : 1 }); draw(); s = l })
     for (let i = U.length - 1; i >= 0; i--) { bind(gl, U[i].f); p.up.use({ uS: L[i].t, uB: s.t, uK: 0.86 }); draw(); s = U[i] }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.w, this.h)
-    p.last.use({ uS: this.hdr.t, uB: s.t, uIris: [this.iris.x, this.iris.y, this.iris.r, this.iris.soft], uFlash: this.flash, uT: t, uAsp: this.w / this.h, uDim: this.dim }); draw()
+    p.last.use({ uS: this.hdr.t, uB: s.t, uIris: [this.iris.x, this.iris.y, this.iris.r, this.iris.soft], uFlash: this.flash, uHeart: this.over(...this.eggNow).map((x, i) => (i ? 1 - x : x)), uT: t, uAsp: this.w / this.h, uDim: this.dim }); draw()
   }
 }

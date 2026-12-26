@@ -264,11 +264,12 @@ export const UP_F = `uniform sampler2D uS,uB;uniform float uK;in vec2 vUv;out ve
 void main(){vec2 e=1./vec2(textureSize(uB,0));vec3 s=texture(uB,vUv).rgb*4.;s+=(texture(uB,vUv+vec2(e.x,0.)).rgb+texture(uB,vUv-vec2(e.x,0.)).rgb+texture(uB,vUv+vec2(0.,e.y)).rgb+texture(uB,vUv-vec2(0.,e.y)).rgb)*2.;s+=texture(uB,vUv+e).rgb+texture(uB,vUv-e).rgb+texture(uB,vUv+vec2(e.x,-e.y)).rgb+texture(uB,vUv+vec2(-e.x,e.y)).rgb;o=vec4(texture(uS,vUv).rgb+s/16.*uK,1.);}`
 /** Four looks a little apart: no trace of the coarser pixels. */
 export const COPY_F = `uniform sampler2D uS;in vec2 vUv;out vec4 o;void main(){vec2 e=.75/vec2(textureSize(uS,0));o=vec4(.25*(texture(uS,vUv+vec2(e.x,.4*e.y)).rgb+texture(uS,vUv+vec2(-.4*e.x,e.y)).rgb+texture(uS,vUv+vec2(-e.x,-.4*e.y)).rgb+texture(uS,vUv+vec2(.4*e.x,-e.y)).rgb),1.);}`
-export const LAST_F = `uniform sampler2D uS,uB;uniform vec4 uIris;uniform vec3 uFlash;uniform float uT,uAsp,uDim;in vec2 vUv;out vec4 o;     // uIris: middle, radius, softness of the field stop
+export const LAST_F = `uniform sampler2D uS,uB;uniform vec4 uIris;uniform vec2 uHeart;uniform vec3 uFlash;uniform float uT,uAsp,uDim;in vec2 vUv;out vec4 o;     // uIris: middle, radius, softness of the field stop
 void main(){
   vec2 p=vUv-.5,e=p*dot(p,p)*.0055;vec3 c=vec3(texture(uS,vUv-e).r,texture(uS,vUv).g,texture(uS,vUv+e).b)+vec3(texture(uB,vUv-e*2.).r,texture(uB,vUv).g,texture(uB,vUv+e*2.).b)*.17;
-  c*=uDim;c+=uFlash;
-  vec2 q=(vUv-uIris.xy)*vec2(uAsp,1.);float r=length(q)/uIris.z,in_=smoothstep(1.+uIris.w,1.-uIris.w,r);
+  c*=uDim;
+  vec2 q=(vUv-uIris.xy)*vec2(uAsp,1.);float r=length(q)/uIris.z,l=dot((vUv-uHeart)*vec2(uAsp,1.),(vUv-uHeart)*vec2(uAsp,1.));c+=uFlash*(1.6*exp(-l*24.)+.26*exp(-l*6.));       // a flash comes from the egg, and the dark around it stays dark
+  float in_=smoothstep(1.+uIris.w,1.-uIris.w,r);
   c*=mix(1.,.40,smoothstep(.25,.78,length(p*vec2(1.,1.))))*in_;c+=vec3(.5,.24,.07)*exp(-pow((r-1.)/.006,2.))*.10*step(uIris.z,1.9);
   c=max(c,0.);c=c*(1.+c*.05)/(1.+c*.62);                      // a soft shoulder: light colours turn white late
   c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(.4166667))-.055,step(.0031308,c));

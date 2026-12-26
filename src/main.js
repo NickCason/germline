@@ -18,7 +18,7 @@ class App {
   constructor(gl, programs) {
     this.slide = new Slide(gl, canvas, programs)
     this.slide.calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-    this.slide.back = (organ) => { this.sound.hear([{ type: 'home' }]); this.learned.add('captive'); store('learned', [...this.learned]); if (this.run.state === 'chain') this.say(W.home(organ), 5) }
+    this.slide.back = (organ) => { this.sound.hear([{ type: 'home' }]); this.learned.add('captive'); store('learned', [...this.learned]); if (this.run.state === 'chain') this.say(W.home(organ), 6) }
     this.sound = new Sound(store('sound') !== false)
     this.rate = 1; this.slow = 0; this.slowTo = 0.3
     this.pointer = null; this.press = null; this.queued = null
@@ -170,8 +170,9 @@ class App {
     k.font = '500 14px Literata'; k.textAlign = 'center'; k.fillStyle = '#fff'
     k.fillText(String(g), X(min(HATCH, g) - 0.5), y + 29); if (g < HATCH - 2) { k.fillStyle = '#93a0a4'; k.textAlign = 'right'; k.fillText('hatches', r.width - 1, y + 29) }
   }
-  say(html, hold = 0) { if (this.told === html) return; this.told = html; const c = $('caption'); c.style.opacity = 0; clearTimeout(this._c); this._c = setTimeout(() => { c.innerHTML = html; c.style.opacity = 1 }, c.innerHTML ? 180 : 0); this.held = performance.now() + hold * 1000 }
-  hint(k) { if (this.learned.has(k)) return; this.learned.add(k); store('learned', [...this.learned]); this.say(W.HINTS[k](), 5) }
+  /** The line under the picture. secs: how long it stays before the line of this generation comes back; without it, it stays. */
+  say(html, secs = 0) { this.until = secs && this.line ? performance.now() + secs * 1000 : 0; if (this.told === html) return; this.told = html; const c = $('caption'); c.style.opacity = 0; clearTimeout(this._c); this._c = setTimeout(() => { c.innerHTML = html; c.style.opacity = 1 }, c.innerHTML ? 180 : 0) }
+  hint(k) { if (this.learned.has(k)) return; this.learned.add(k); store('learned', [...this.learned]); this.say(W.HINTS[k](), 9) }
   page(html, buttons = [], plate = false) {
     const p = $('page')
     p.classList.toggle('plate', plate === true); p.classList.toggle('album', plate === 'album'); document.body.classList.toggle('paged', !!html)
@@ -304,22 +305,23 @@ class App {
   hear(events) {
     const { run, slide } = this
     for (const e of events) {
-      if (e.type === 'generation') { this.keep(); this.ruler(); if (run.gen > 1) this.say(W.generation(e.gen, e.news, e.arms, e.captives, this.learned.has('captive'), this.learned.has('outlived')), e.captives ? 8 : 4), e.news && !e.news.new && (!e.captives || this.learned.has('captive')) && (this.learned.add('outlived'), store('learned', [...this.learned])); this.idle = 0 }
+      if (e.type === 'generation') { this.keep(); this.ruler(); this.line = run.gen > 1 ? W.generation(e.gen, e.news, e.arms, e.captives, this.learned.has('captive'), this.learned.has('outlived')) : null; if (this.line) this.say(this.line), e.news && !e.news.new && (!e.captives || this.learned.has('captive')) && (this.learned.add('outlived'), store('learned', [...this.learned])); this.idle = 0 }
       if (e.type === 'quorum' && e.cause === 'tag') { this.idle = 0; if (run.gen === 1) this.hint('gap') }
       if (e.type === 'quorum' && e.depth === 2) this.hint('chain')
       if (e.type === 'quorum' && e.depth > 2) this.count(e)
       if (e.type === 'swap') this.learned.add('swap')
-      if (e.type === 'turned') this.say(W.turned, 4)
-      if (e.type === 'breach') { this.say(W.breach(), 3); this.hush(0.9); this.through = e.kind }
-      if (e.type === 'clear') { this.hush(0.7); this.wait = 1.15; if (!e.held) this.say(W.healed(W.FACTS[(store('facts') || 0) % W.FACTS.length], this.through) + (store('facts') ? '' : W.onward()), 9), store('facts', (store('facts') || 0) + 1), (this.wait = 0) }
+      if (e.type === 'turned') this.say(W.turned, 6)
+      if (e.type === 'breach') { this.line = null; this.say(W.breach()); this.hush(0.9); this.through = e.kind }
+      if (e.type === 'clear') { this.hush(0.7); this.wait = 1.15; if (!e.held) this.say(W.healed(W.FACTS[(store('facts') || 0) % W.FACTS.length], this.through) + (store('facts') ? '' : W.onward())), store('facts', (store('facts') || 0) + 1), (this.wait = 0) }
       if (e.type === 'lost') { this.hush(2.5); this.keep(); this.ending = 2.6; slide.iris.to = -0.02; this.say('') }
       if (e.type === 'hatched') this.hatch()
     }
   }
   /** The third step of a reaction is worth a number, and from the fifth on time holds its breath. */
   count({ lane, s, depth }) {
+    for (const x of document.querySelectorAll('.count')) if (+x.textContent === depth - 1 && +x.dataset.lane === lane) { x.remove(); break }       // the step before makes room
     const o = this.run.chains[lane].path.at(s), [u, v] = this.slide.over(o.x * 0.86, o.y * 0.86), e = document.createElement('div')
-    e.className = 'count'; e.textContent = depth; e.style.cssText = `left:${u * this.w}px;top:${v * this.h}px;font-size:${min(170, (26 + depth * 13) * (this.w < 700 ? 0.8 : 1.15))}px`
+    e.className = 'count'; e.dataset.lane = lane; e.textContent = depth; e.style.cssText = `left:${u * this.w}px;top:${v * this.h}px;font-size:${min(170, (26 + depth * 13) * (this.w < 700 ? 0.8 : 1.15))}px`
     e.onanimationend = () => e.remove(); $('buds').before(e)
     if (depth > 4) this.hush(0.10 + 0.05 * min(8, depth), 0.5)
     if (navigator.vibrate && W.touch()) navigator.vibrate(min(40, 6 * depth))
@@ -352,6 +354,7 @@ class App {
     const place = {}; this.sound.hear(heard, (e) => { const c = run.chains[e.lane]; if (!c) return 0; const s = e.s ?? c.links.find((l) => l.id === e.id)?.s; return s === undefined ? 0 : c.path.at(s, place).x / slide.field.W * 1.5 })
     this.sound.mood(run.state === 'chain' ? max(0, ...run.chains.map((c) => (c.links.length ? (c.head.alive ? c.reach : 1) : 0))) : 0, run.state !== 'chain' || this.titled)
     if (this.rebuild) { this.rebuild = false; if (run.state === 'chain') this.refit(); else if (this.buds) this.divide() }
+    if (this.until && performance.now() > this.until && this.line) this.say(this.line)
     // between two chains
     if (run.state === 'divide' && !this.buds && (this.wait -= real) < 0) this.divide()
     if (run.state === 'healing' && (this.wait -= real) < -9.5) run.go()
