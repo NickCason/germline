@@ -1,5 +1,6 @@
 // Players made of code, to find out whether the game is fair, and to play on the title page.
 import { Rng } from './rng.js'
+import { aim } from './aim.js'
 
 export const PLAYERS = {
   newcomer: { every: 2.4, wobble: 0.6, miss: 0.2, look: 0, swap: false, choose: 'any' },
@@ -51,5 +52,29 @@ export class Bot {
     if (p.choose === 'any') return rng.int(o.length)
     const v = o.map((k) => (LIKES[k] || 1) + (k === 'plain' && run.brood.healthy < 3 ? 6 : 0) + rng.next() * (p.choose === 'some' ? 5 : 1.5))
     return v.indexOf(Math.max(...v))
+  }
+}
+
+/** Someone who does not aim: keeps the pointer on one spot and presses as fast as they can. spot: 'front', a few cells behind whichever head has come farthest; 'good', where at least the first shot would do something; or a number, that part of the way. often: seconds until the spot is moved. */
+export class Hammer {
+  constructor(run, { spot = 'front', touch = false, often = 1.5 } = {}, seed = 1) { Object.assign(this, { run, spot, touch, often, rng: new Rng(seed), wait: 1.2, look: 0, lit: null }) }
+  step(dt) {
+    const { run } = this
+    if (run.state === 'divide' || run.state === 'healing') { if ((this.wait -= dt) > -0.4) return; this.wait = 1; return run.state === 'divide' ? run.choose(this.rng.int(run.offer.length)) : run.go() }
+    if (run.state !== 'chain' || (this.wait -= dt) > 0) return
+    if ((this.look -= dt) < 0) { // every now and then the spot is moved to where it burns
+      this.look = this.often
+      const c = [...run.chains].filter((c) => c.links.length).sort((a, b) => b.reach - a.reach)[0]
+      if (!c) return
+      const good = this.spot === 'good' && c.links.findIndex((l, i) => l.s > 3 && !l.doom && l.captive === null && this.rng.chance(0.4) && run.foresee(c.lane, i).length)
+      this.at = c.path.at(good > 0 ? c.links[good].s : typeof this.spot === 'string' ? Math.max(3, c.links[Math.min(5, c.links.length - 1)].s) : this.spot * c.path.length, {})
+    }
+    if (!run.ready || !this.at) return
+    this.wait = 0.03
+    const spots = [], o = {}
+    for (const c of run.chains) c.links.forEach((l, i) => { if (l.s > 0.3 && !l.doom && l.captive === null) { c.path.at(l.s, o); if (Math.abs(o.x - this.at.x) < 2.5 && Math.abs(o.y - this.at.y) < 2.5) spots.push([c.lane, i, o.x, o.y]) } })
+    const t = aim(run, spots, [this.at.x, this.at.y], this.touch ? { reach: 2.4, give: 1.05, lit: this.lit } : { lit: this.lit })
+    this.lit = t?.n ? t.id : null
+    if (t && (t.n || run.chains[t.lane].links[t.i].kind !== run.now)) run.tap(t.lane, t.i)
   }
 }

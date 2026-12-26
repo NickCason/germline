@@ -49,6 +49,7 @@ export class Chain {
   /** What would happen if cell i were of this kind: every cell that would go, burst by burst. A rehearsal, for whoever looks before they tap. */
   foresee(i, kind, quorum = QUORUM) {
     const L = this.links, n = L.length, out = [], gone = new Set(), bare = new Set(), torn = new Set(), ends = []
+    out.cracks = 0                                                                   // walls that would break; that is something, too
     if (!L[i] || L[i].doom || L[i].captive !== null) return out
     const K = (j) => (j === i ? kind : L[j].kind), before = (j) => { do j--; while (gone.has(j)); return j }, after = (j) => { do j++; while (gone.has(j)); return j }
     const free = (j) => j >= 0 && j < n && !L[j].doom, apart = (f) => torn.has(f) || L[f].open
@@ -60,7 +61,7 @@ export class Chain {
     }
     const burst = (l, r) => {
       const some = []
-      for (let j = l; j <= r; j = after(j)) if (L[j].walls && !bare.has(j)) bare.add(j); else some.push(j)
+      for (let j = l; j <= r; j = after(j)) if (L[j].walls && !bare.has(j)) bare.add(j), out.cracks++; else some.push(j)
       for (const j of some) gone.add(j)
       for (const j of [...some]) for (const c of [before(j), after(j)]) if (free(c) && L[c].captive !== null) gone.add(c), some.push(c)       // a captive beside it goes free
       if (some.length) out.push(some)

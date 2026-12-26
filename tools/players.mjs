@@ -1,13 +1,13 @@
 // Lets players made of code play many lines, and tells how far they come. node tools/players.mjs [lines] [w] [h]
 import { Run, HATCH, TUNE } from '../src/game/run.js'
 Object.assign(TUNE, JSON.parse(process.env.TUNE || '{}'))
-import { Bot, PLAYERS } from '../src/game/bot.js'
+import { Bot, Hammer, PLAYERS } from '../src/game/bot.js'
 import { field } from '../src/game/path.js'
-const [lines = 40, w = 1440, h = 820] = process.argv.slice(2).map(Number), F = field(w, h), DT = 1 / 60
-for (const name of process.env.P ? process.env.P.split(',') : [...Object.keys(PLAYERS), 'nobody']) {
+const [lines = 40, w = 1440, h = 820] = process.argv.slice(2).map(Number), F = field(w, h), DT = 1 / 60, HAMMER = { hammer: {}, finger: { touch: true }, oneplace: { spot: 0.3 }, hasty: { spot: 'good', often: 0.9 } } // hammer: does not aim at all, but shoots as fast as it goes
+for (const name of process.env.P ? process.env.P.split(',') : [...Object.keys(PLAYERS), ...Object.keys(HAMMER), 'nobody']) {
   const end = Array(HATCH + 2).fill(0), times = {}, lost = {}, shots = {}, picks = {}, deep = [0, 0, 0, 0, 0, 0, 0, 0, 0]; let hatched = 0, home = 0, turned = 0, bursts = 0, tags = 0, reach = {}, genes = {}
   for (let k = 0; k < lines; k++) {
-    const run = new Run({ seed: 1000 + k * 17, field: F }), bot = name === 'nobody' ? null : new Bot(run, name, k + 1); let t0 = 0, far = 0, s0 = 0
+    const run = new Run({ seed: 1000 + k * 17, field: F }), bot = name === 'nobody' ? null : HAMMER[name] ? new Hammer(run, HAMMER[name], k + 1) : new Bot(run, name, k + 1); let t0 = 0, far = 0, s0 = 0
     for (let t = 0; t < 1500 && run.state !== 'lost' && run.state !== 'hatched'; t += DT) {
       const g = run.gen; bot?.step(DT); if (!bot && run.state === 'divide') run.choose(0); if (!bot && run.state === 'healing') run.go(); run.step(DT)
       for (const c of run.chains) if (c.links.length) far = Math.max(far, c.reach)

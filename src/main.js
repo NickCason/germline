@@ -7,6 +7,7 @@ import { Brood } from './game/brood.js'
 import { Strain } from './game/strain.js'
 import { field } from './game/path.js'
 import { Bot } from './game/bot.js'
+import { aim } from './game/aim.js'
 import * as W from './ui/words.js'
 import { Sound } from './sound/sound.js'
 import { Pace, EARLY } from './pace.js'
@@ -253,30 +254,33 @@ class App {
     const plan = run.foresee(k.lane, i)
     return { lane: k.lane, i, id: l.id, plan, n: plan.flat().length, x: l.vis.x, y: l.vis.y }
   }
-  /** Which cell is meant. The nearest, but among those close by one that would do something; and what has lit up stays chosen for a while, for the chain moves on under the pointer. */
+  /** Which cell is meant: the one the keys have chosen, or whatever is best near the pointer. */
   target() {
-    const { run, pointer: p } = this
+    const { run, pointer: p } = this, touch = this.kind === 'touch', spots = []
     if (run.state === 'chain' && this.kind === 'keys' && this.cursor) return this.chosen()
     if (!p || run.state !== 'chain') return null
-    const reach = this.kind === 'touch' ? 2.4 : 1.6, give = this.kind === 'touch' ? 1.05 : 0.7
-    let best = null
-    for (const c of run.chains) c.links.forEach((l, i) => {
-      const v = l.vis
-      if (!v || l.s < 0.3 || l.doom || l.captive !== null || v.x === undefined) return
-      const d = hypot(v.x - p[0], v.y - p[1])
-      if (d > reach) return
-      const plan = run.foresee(c.lane, i), n = plan.flat().length, cost = d - (n ? give * min(1, 0.55 + n * 0.09) : 0) - (n && l.id === this.lit ? 0.55 : 0)
-      if (!best || cost < best.cost) best = { cost, lane: c.lane, i, id: l.id, plan, n, x: v.x, y: v.y }
-    })
+    for (const c of run.chains) c.links.forEach((l, i) => { if (l.vis && l.s > 0.3 && !l.doom && l.captive === null && l.vis.x !== undefined) spots.push([c.lane, i, l.vis.x, l.vis.y]) })
+    const best = aim(run, spots, p, touch ? { reach: 2.4, give: 1.05, lit: this.lit } : { lit: this.lit })
     this.lit = best?.n ? best.id : null
     return best
+  }
+  /** For whoever begins: two or three places near the front where a shot would do something. After a dozen good ones they see for themselves. */
+  tips() {
+    const { run } = this
+    if (this.bot || run.gen > 2 || run.state !== 'chain' || this.learned.has('seen')) return null
+    if (this.tipped && this.tipped.now === run.now && run.t - this.tipped.t < 0.3) return this.tipped.map
+    const map = new Map()
+    for (const c of run.chains) { let last = -9; c.links.forEach((l, i) => { if (map.size < 3 && i - last > 5 && l.s > 3 && !l.doom && l.captive === null && l.kind !== run.now && run.foresee(c.lane, i).length) map.set(l.id, run.suits(c.lane, i)), (last = i) }) }
+    this.tipped = { map, now: run.now, t: run.t }
+    return map
   }
   fire() {
     const t = this.target()
     if (!t) return
+    if (t.n && !this.learned.has('seen') && (this.good = (this.good || 0) + 1) >= 12) { this.learned.add('seen'); store('learned', [...this.learned]) }
     const l = this.run.chains[t.lane].links[t.i]
     if (!t.n && l.kind === this.run.now) { l.vis.jolt = 0.8; return }                  // it is of that kind already: the tag is kept
-    this.queued = { lane: t.lane, id: t.id, t: 0.5 }
+    this.queued = { lane: t.lane, id: t.id, n: t.n, t: max(0.5, this.run.reload + 0.2) }                    // it waits until the gland is ready
   }
 
   // -------------------------------------------------- the division
@@ -310,6 +314,7 @@ class App {
       if (e.type === 'quorum' && e.depth === 2) this.hint('chain')
       if (e.type === 'quorum' && e.depth > 2) this.count(e)
       if (e.type === 'swap') this.learned.add('swap')
+      if (e.type === 'dull' && (this.dulls = (this.dulls || 0) + 1) > 2) this.hint('dull')
       if (e.type === 'turned') this.say(W.turned, 6)
       if (e.type === 'breach') { this.line = null; this.say(W.breach()); this.hush(0.9); this.through = e.kind }
       if (e.type === 'clear') { this.hush(0.7); this.wait = 1.15; if (!e.held) this.say(W.healed(W.FACTS[(store('facts') || 0) % W.FACTS.length], this.through) + (store('facts') ? '' : W.onward())), store('facts', (store('facts') || 0) + 1), (this.wait = 0) }
@@ -346,8 +351,9 @@ class App {
     this.slow = max(0, this.slow - real)
     this.rate += ((this.slow > 0 ? this.slowTo : 1) - this.rate) * (1 - Math.exp(-real * 9))
     const still = this.paused || (this.reading && !slide.album), dt = this.paused || this.reading ? 0 : real * this.rate * (this.titled ? 0.45 : 1)
-    if (this.queued && (this.queued.t -= real) > 0) { const q = this.queued, i = run.chains[q.lane]?.links.findIndex((l) => l.id === q.id); if (i >= 0 && run.ready) { run.tap(q.lane, i); this.queued = null } } else this.queued = null
+    if (this.queued && (this.queued.t -= real) > 0) { const q = this.queued, i = run.chains[q.lane]?.links.findIndex((l) => l.id === q.id); if (i >= 0 && run.ready) { if (!q.n || run.foresee(q.lane, i).length) run.tap(q.lane, i); this.queued = null } } else this.queued = null
     if (this.bot) { this.bot.run = run; if (run.state === 'divide') { if (this.buds && (this.think = (this.think ?? 2.2) - real) < 0) { this.think = 2.2; this.choose(this.bot.pick()) } } else if (run.state === 'chain') this.bot.step(dt) }
+    if (this.titled) this.linger()
     run.step(dt)
     const heard = run.heard()
     slide.feel(run, heard); this.hear(heard)
@@ -359,7 +365,7 @@ class App {
     if (run.state === 'divide' && !this.buds && (this.wait -= real) < 0) this.divide()
     if (run.state === 'healing' && (this.wait -= real) < -9.5) run.go()
     if (this.ending > 0 && (this.ending -= real) <= 0) this.end()
-    if (run.state === 'chain') { this.idle = (this.idle || 0) + dt; if (this.idle > 7 && run.gen < 3) this.hint('swap'); if (run.boring) this.hint('coat') }
+    if (run.state === 'chain' && !this.titled) { this.idle = (this.idle || 0) + dt; if (this.idle > 7 && run.gen < 3) this.hint('swap'); if (run.boring) this.hint('coat') }
     // looking and aiming
     const t = this.target()
     if (t) slide.aim = atan2(t.y, t.x); else if (this.pointer) slide.aim = atan2(this.pointer[1], this.pointer[0])
@@ -367,13 +373,18 @@ class App {
     if (l?.vis) slide.aim = atan2(l.vis.y, l.vis.x)
     const tokens = []
     if (run.state === 'chain' && !this.titled) {
-      if ((this.kind === 'mouse' || this.cursor) && this.pointer) { const [x, y] = this.pointer, r = min(1, 1 - run.reload / 0.34); tokens.push({ x: x + 0.95, y: y + 0.95, size: 0.78 * (0.6 + 0.4 * max(0, r)), kind: run.now, look: 0.25 }, { x: x + 1.72, y: y + 1.2, size: 0.46, kind: run.next }) }
-      else if (this.kind === 'touch' || W.touch()) { const F = slide.field, y = F.H / 2 + F.oy - (this.strip - 24) / this.unit, x = F.W / 2 - 46 / this.unit, s = 34 / this.unit; tokens.push({ x: x - s * 1.25, y, size: s * 1.15, kind: run.now, look: 0.3 }, { x: x + s * 0.12, y: y + s * 0.12, size: s * 0.7, kind: run.next }) }
+      if ((this.kind === 'mouse' || this.cursor) && this.pointer) { const [x, y] = this.pointer, r = max(0, min(1, 1 - run.reload / max(0.34, run.loading))); tokens.push({ x: x + 0.95, y: y + 0.95, size: 0.78 * (0.42 + 0.58 * r), kind: run.now, look: 0.25 * r }, { x: x + 1.72, y: y + 1.2, size: 0.46, kind: run.next }) }
+      else if (this.kind === 'touch' || W.touch()) { const F = slide.field, y = F.H / 2 + F.oy - (this.strip - 24) / this.unit, x = F.W / 2 - 46 / this.unit, s = 34 / this.unit; const r = max(0, min(1, 1 - run.reload / max(0.34, run.loading))); tokens.push({ x: x - s * 1.25, y, size: s * 1.15 * (0.42 + 0.58 * r), kind: run.now, look: 0.3 * r }, { x: x + s * 0.12, y: y + s * 0.12, size: s * 0.7, kind: run.next }) }
     }
     canvas.classList.toggle('aim', this.kind === 'mouse' && run.state === 'chain' && !!this.pointer && !this.titled)
     if (this.buds) for (const b of this.buds) b.look += ((b.on ? 1 : 0) - b.look) * (1 - Math.exp(-real * 10))
-    slide.draw(run, max(1e-4, still ? real * 0.15 : slide.album ? real : real * (0.35 + 0.65 * this.rate)), { look: t ? [t.lane, t.n ? t.plan : [[], [], [t.i]], t.id, run.suits(t.lane, t.i)] : null, pointer: this.pointer, buds: this.buds, tokens, bare: this.bare })
+    slide.draw(run, max(1e-4, still ? real * 0.15 : slide.album ? real : real * (0.35 + 0.65 * this.rate)), { look: t ? [t.lane, t.n ? t.plan : [[], [], [t.i]], t.id, run.suits(t.lane, t.i)] : null, pointer: this.pointer, buds: this.buds, tokens, bare: this.bare, tips: this.tips() })
     if (this.buds) [...$('buds').children].forEach((e, i) => { const b = this.buds[i], [u, v] = slide.over(b.x, b.y + b.r + 0.32), k = (this.unit * slide.eye.k * b.r * 2) | 0; e.style.left = u * this.w + 'px'; e.style.top = v * this.h + 'px'; e.style.setProperty('--r', k + 'px'); if (!e.classList.contains('on') && Math.abs(slide.eye.k / slide.want.k - 1) < 0.25) e.classList.add('on') })
+  }
+  /** Nobody has touched anything yet: the chain comes in, and waits before it is under the title or far along. */
+  linger() {
+    const r = $('title').getBoundingClientRect(), o = {}
+    for (const c of this.run.chains) { c.path.at(c.head.s + 2.6, o); const [u, v] = this.slide.over(o.x, o.y), x = u * this.w, y = v * this.h; if (c.reach > 0.30 || (x > r.left - 26 && x < r.right + 26 && y > r.top - 10 && y < r.bottom + 26)) c.hold = 0.12 }
   }
   /** Is the card still busy with the last three pictures? Then it gets no fourth. */
   behind() {

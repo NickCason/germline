@@ -30,7 +30,8 @@ export const HINTS = {
   gap: () => 'The gap pulls everything in front of it back. <b>Nothing else holds it.</b>',
   chain: () => 'Where the ends that meet are alike, <b>it goes on</b>. Look for those.',
   swap: () => (touch() ? 'Nothing fits? <b>Touch your egg</b> to swap what is loaded for what comes next.' : 'Nothing fits? <b>Space or the right button</b> swaps what is loaded for what comes next.'),
-  coat: () => 'It is boring through the coat. Pull it back!'
+  coat: () => 'It is boring through the coat. Pull it back!',
+  dull: () => 'What bursts something <b>reloads at once</b>. What doesn’t takes a moment, so look for cells that light up.'
 }
 
 /** What is said when something has got in. True, every one; the page about it says where from. */
@@ -45,7 +46,7 @@ export const FACTS = [
 const COLOUR = ['green', 'amber', 'blue', 'red', 'violet', 'silver']
 export const home = (organ) => `<b>It is home.</b> ${{ plain: 'One more to stand between them and the others.', gland: 'It fires for you again.', sting: 'It has its harpoon ready.', cilia: 'It beats again.', eater: 'It is hungry.', light: 'It shines again.', drum: 'It listens again.', nerve: 'It feels you again.', ink: 'It is dark with ink.', jelly: 'Your coat is thicker again.' }[organ]}`
 export const turned = 'It held out as long as it could. <b>Now it is one of them.</b>'
-export const breach = () => '<b>It is through.</b> Every ten that follow it cost you a cell. Burst them while they pour in!'
+export const breach = () => '<b>It is through.</b> Every dozen that follow it cost you a cell. Burst them while they pour in!'
 export const healed = (fact, kind) => `<b>What got in stays in.</b> From now on your line knows the ${COLOUR[kind] || ''} ones: two of them are enough. ${fact}`
 
 export const onward = () => ` <i>${touch() ? 'Touch the slide' : 'Click'} to go on.</i>`

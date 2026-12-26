@@ -73,6 +73,7 @@ export class Sound {
       else if (e.type === 'quorum' && e.depth >= 3) { const d = e.depth; for (let i = 0; i < 3; i++) this.pluck(this.note(d * 2 + i * 2) + 12, 0.10, 0.05 + i * 0.055, this.notes, 1.8) }
       else if (e.type === 'fire') { this.hiss(900, 2600, 0.09, 0.10, { q: 1.6 }); if (e.tag >= 0) this.tone(hz(this.note(e.tag)), hz(this.note(e.tag)), 0.10, 0.07) }
       else if (e.type === 'tag') { this.tone(1500, 2300, 0.045, 0.06, { pan: p }); this.tone(hz(this.note(e.kind) + 12), hz(this.note(e.kind) + 12), 0.16, 0.05, { pan: p }) }
+      else if (e.type === 'dull') { this.tone(190, 105, 0.17, 0.15, { pan: p, type: 'triangle', at: 0.12 }) }
       else if (e.type === 'crack') for (let i = 0; i < 4; i++) this.tone(2300 + random() * 3400, 1900 + random() * 2000, 0.05 + random() * 0.07, 0.07, { at: i * 0.013, type: 'triangle', pan: p })
       else if (e.type === 'slip') this.hiss(500, 1500, 0.14, 0.08, { q: 4, pan: p })
       else if (e.type === 'swap') { this.pluck(this.note(4), 0.09, 0, this.sfx, 0.3); this.pluck(this.note(6), 0.09, 0.07, this.sfx, 0.3) }

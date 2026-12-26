@@ -9,12 +9,13 @@ export const HATCH = 10 // generations until it hatches
 /** What generation g is up against: how many cells, how many kinds, how far they roll in at once, how long the head would then take for the whole way if nobody did anything, how many chains. */
 export function plan(gen) {
   const step = ((gen - 1) % HATCH) + 1, round = Math.floor((gen - 1) / HATCH), g = step + round * 3   // after each hatching it begins again, not quite so gently
+  const soft = 1 - TUNE.soft * Math.max(0, 4 - g) / 3                                                 // it begins gently
   return {
     step, round,
-    cells: Math.round(TUNE.cells + TUNE.more * g),
+    cells: Math.round((TUNE.cells + TUNE.more * g) * soft),
     kinds: TUNE.kinds[Math.min(g, TUNE.kinds.length) - 1],
-    rush: Math.min(0.62, TUNE.rush + 0.012 * g),
-    cross: Math.max(34, TUNE.slow * Math.pow(TUNE.faster, g - 1)),
+    rush: Math.min(0.62, TUNE.rush + 0.012 * g) * soft,
+    cross: Math.max(34, TUNE.slow * Math.pow(TUNE.faster, g - 1)) / soft,
     arms: [5, 7, 8, 10].includes(step) || (round > 0 && step === 3) ? 2 : 1
   }
 }
@@ -26,13 +27,14 @@ export function heir(old) {
   return b
 }
 /** Found with tools/players.mjs: how far players made of code come. slow: seconds to the egg at first; faster: each generation; spur: how strongly the other line answers to being beaten far out; bite: of those who pour in,
-    every so many cost a cell; holds: for how many seconds a captive holds out. */
-export const TUNE = { bite: 10, holds: 30, cells: 46, more: 14, rush: 0.45, slow: 70, faster: 0.94, twin: 0.85, alike: 0.12, kinds: [3, 4, 5, 5, 5, 5, 5, 5, 6], spur: 0.3 }
+    every so many cost a cell; holds: for how many seconds a captive holds out; dull: seconds more to reload after a shot that bursts nothing, less of it in the first two generations;
+    ease: how much weaker a chain is after one that got in, and least: never weaker than that; soft: how much gentler the first three generations are; young: from which generation on a win counts in full. */
+export const TUNE = { dull: 1.4, ease: 0.78, least: 0.55, soft: 0.25, young: 5, bite: 12, holds: 30, cells: 46, more: 13, rush: 0.45, slow: 78, faster: 0.94, twin: 0.85, alike: 0.12, kinds: [3, 3, 4, 4, 4, 5, 5, 5, 6], spur: 0.5 }
 
 export class Run {
   constructor({ seed = 1, field, gen = 1, brood = null, strain = null } = {}) {
     this.rng = new Rng(seed)
-    Object.assign(this, { seed, field, gen, brood: brood || new Brood(), strain: strain || new Strain(this.rng), events: [], state: 'chain', t: 0, flights: [], burst: 0, best: 0, tags: 0, reload: 0, count: 0 })
+    Object.assign(this, { seed, field, gen, brood: brood || new Brood(), strain: strain || new Strain(this.rng), events: [], state: 'chain', t: 0, flights: [], burst: 0, best: 0, tags: 0, reload: 0, loading: 0.34, count: 0 })
     this.start()
   }
   grooves() { return grooves(this.field, this.seed * 31 + this.gen, this.plan.arms, this.gen < 2) }
@@ -93,11 +95,14 @@ export class Run {
   tap(lane, i) {
     const c = this.chains[lane]?.links[i]
     if (!this.ready || !c || c.s < 0 || c.doom || c.captive !== null) return false
-    const p = this.chains[lane].path.at(c.s), far = Math.hypot(p.x, p.y)
+    const p = this.chains[lane].path.at(c.s), far = Math.hypot(p.x, p.y), plan = this.foresee(lane, i)
     this.flights.push({ lane, id: c.id, tag: this.now, t: 0, time: 0.10 + far / 95 })
     this.say('fire', { lane, id: c.id, tag: this.now, time: 0.10 + far / 95 })
     this.now = this.next; this.next = this._tag()
-    this.reload = [0.34, 0.24, 0.17, 0.13][Math.max(0, this.brood.awake('gland').length - 1)]
+    // What bursts something reloads at once. What does not takes a moment: whoever aims has the time anyway, whoever just shoots has to wait. It counts what was to be seen when it was fired.
+    const g = Math.max(0, this.brood.awake('gland').length - 1), good = plan.length || plan.cracks
+    this.reload = this.loading = [0.34, 0.24, 0.17, 0.13][g] + (good ? 0 : TUNE.dull * Math.min(1, this.gen / 3) * [1, 0.8, 0.65, 0.55][g])
+    if (!good) this.say('dull', { lane, id: c.id })
     this.tags++
     return true
   }
@@ -168,7 +173,7 @@ export class Run {
   _reckon(through = false) { this.strain.reckon(this.chains.flatMap((c) => c.dead), this.chains.flatMap((c) => c.links), Math.max(...this.chains.map((c) => c.t)), through) }
   _clear() {
     const held = this.chains.every((c) => c.head.alive)
-    this.strain.vigour = Math.max(0.8, Math.min(2.4, this.strain.vigour * (held ? 1 + TUNE.spur * Math.max(-0.35, (0.82 - this.far) / 0.4) : 0.88)))
+    this.strain.vigour = Math.max(TUNE.least, Math.min(2.4, this.strain.vigour * (held ? 1 + TUNE.spur * Math.min(1, this.gen / TUNE.young) * Math.max(-0.35, (0.82 - this.far) / 0.4) : TUNE.ease)))
     this._reckon()
     this.say('clear', { gen: this.gen, held })
     if (held || this.gen % HATCH === 0) this._divide()

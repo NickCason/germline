@@ -6,7 +6,7 @@ A living chain winds towards your egg. Its tail pushes, and nothing holds the fr
 
 ## The rules a player has to know
 
-1. Tap a cell of the chain: it takes on the kind you have loaded. **Three alike in a row burst.**
+1. Tap a cell of the chain: it takes on the kind you have loaded. **Three alike in a row burst.** What bursts something reloads at once, what does not takes a moment.
 2. The gap pulls everything in front of it back. **Where the ends meet alike, it goes on.**
 3. After each chain your egg divides. **You choose what the new cell becomes.**
 4. The next chain descends from the cells that survived you longest. **It adapts to how you play.**
@@ -25,8 +25,12 @@ viruses that got in. Some of it was put to use: syncytin, a protein the placenta
 ## Balance
 
 - Skill decides, not numbers that grow. No cell of the chain ever has more than two walls.
-- Four made-up players run through the rules in the test bench: a newcomer (slow, takes any good spot), a beginner, a decent one, a sharp one (looks two bursts ahead). Wanted, of a first line:
-  newcomer reaches generation 4, beginner 5 to 6, decent 8 to 10 and hatches four times in ten, sharp four times in five. Hardly anybody loses the first two chains. Nobody wins by not playing.
+- Made-up players run through the rules in the test bench: a newcomer (slow, takes any good spot), a beginner, a decent one, a sharp one (looks two bursts ahead). Wanted, of their first lines: one in ten hatches,
+  one in three, two in three, nearly all. Hardly anybody loses the first two chains. Nobody wins by not playing.
+- And nobody wins by not aiming. The first public version could be beaten by hammering one spot (38 % of such lines hatched, against 2 % of a beginner's), because a wasted shot cost nothing. Three more players watch over
+  that now: one who hammers behind the head, one who does it with a finger, one who aims half and shoots very fast. They have to come less far than whoever takes the time to aim.
+- The chain answers both ways: more vigorous after it was beaten far out (less so in the first generations, or an easy beginning would punish itself), weaker after it got in.
+- The first two generations show two or three good places by themselves, until somebody has made a dozen good shots.
 - It gets harder without a cliff: a new kind and a second chain never arrive in the same generation, and the tenth is the hardest of all.
 - Every single shot should do something one can see. A burst every one to two shots. A reaction of two or more every ten seconds or so, a big one once a chain.
 - Losing a cell hurts and helps: the comeback has to be worth it, never worth aiming for.

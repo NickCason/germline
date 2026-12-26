@@ -150,8 +150,8 @@ export class Slide {
 
   // -------------------------------------------------- one picture
 
-  /** look: cells that would burst, as [lane, [[indices], ...], the cell pointed at, what it would become]; pointer: where it is in the field; bare: the chain and the egg are not there, only water and whoever has hatched. */
-  draw(run, dt, { look = null, pointer = null, quiet = false, buds = null, tokens = null, bare = false } = {}) {
+  /** look: cells that would burst, as [lane, [[indices], ...], the cell pointed at, what it would become]; pointer: where it is in the field; bare: the chain and the egg are not there, only water and whoever has hatched; tips: cells that a beginner might shoot at, by their number, and what each would become. */
+  draw(run, dt, { look = null, pointer = null, quiet = false, buds = null, tokens = null, bare = false, tips = null } = {}) {
     const { gl, p, field } = this, { W, H } = field, E = this.eye, G = this.want || this.home, glide = 1 - exp(-dt * 3.2)
     this.t += dt
     E.x += (G.x - E.x) * glide; E.y += (G.y - E.y) * glide; E.k *= Math.pow(G.k / E.k, glide)
@@ -184,11 +184,12 @@ export class Slide {
         const hx = clamp((front - back) / 2, 0.08, 0.86), at = (front + back) / 2
         v.mix = min(1, (v.mix ?? 1) + dt * 4.6); v.jolt = (v.jolt || 0) * exp(-dt * 7); v.sq = mix(v.sq ?? 0.46, clamp(0.46 * Math.pow(0.5 / max(hx, 0.2), 0.62), 0.31, 0.6), 1 - exp(-dt * 26)); v.look = mix(v.look || 0, plan.get(l.id) || 0, 1 - exp(-dt * 22))
         if (look && l.id === look[2]) v.as = look[3]                                    // pointed at: what it would become begins to show
-        v.peek = mix(v.peek || 0, look && l.id === look[2] ? 1 : 0, 1 - exp(-dt * 20)); const peek = v.peek > 0.03 && v.mix >= 1 && !l.doom && v.as !== l.kind
+        v.peek = mix(v.peek || 0, look && l.id === look[2] ? 1 : 0, 1 - exp(-dt * 20)); const tip = tips?.get(l.id); v.tip = mix(v.tip || 0, tip !== undefined ? 1 : 0, 1 - exp(-dt * 5)); if (tip !== undefined && v.peek < 0.1) v.as = tip
+        const see = max(v.peek, v.tip * (0.52 + 0.30 * sin(t * 4.2 + l.id * 2))), peek = see > 0.03 && v.mix >= 1 && !l.doom && v.as !== l.kind
         c.path.at(at, o)
         const w = sin(t * 1.6 + l.id * 1.7) * 0.022 + (v.jolt > 0.02 ? v.jolt * 0.10 * sin(t * 46 + l.id) : 0), x = o.x - sin(o.a) * w, y = o.y + cos(o.a) * w
         v.x = x; v.y = y; v.a = o.a
-        D.set([x, y, o.a, o.k, hx - 0.012, (v.sq + (v.jolt || 0) * 0.05) * (0.55 + 0.45 * min(1, l.len)), peek ? v.as : l.kind, peek ? l.kind : v.from ?? l.kind, peek ? v.peek * (0.50 + 0.05 * sin(t * 7)) : v.mix, l.doom ? clamp(1 - l.doom / 0.12) : 0, v.look * (0.75 + 0.25 * sin(t * 11)), (l.id * 0.618034) % 1, l.genes, l.walls, clamp((l.like - 1.2) / 1.2), peek ? v.peek : 0], n++ * 16)
+        D.set([x, y, o.a, o.k, hx - 0.012, (v.sq + (v.jolt || 0) * 0.05) * (0.55 + 0.45 * min(1, l.len)), peek ? v.as : l.kind, peek ? l.kind : v.from ?? l.kind, peek ? see * (0.50 + 0.05 * sin(t * 7)) : v.mix, l.doom ? clamp(1 - l.doom / 0.12) : 0, max(v.look * (0.75 + 0.25 * sin(t * 11)), v.tip * (0.34 + 0.22 * sin(t * 4.2 + l.id * 2))), (l.id * 0.618034) % 1, l.genes, l.walls, clamp((l.like - 1.2) / 1.2), peek ? see : 0], n++ * 16)
         const sp = l.v - c.speed * 0.5
         if (abs(sp) > 0.7 && l.s > 0 && (l.id + this.tick) % 2 === 0) this.fluid.stir(x, y, 0.55, { px: cos(o.a) * sp * dt * 9, py: sin(o.a) * sp * dt * 9 })
       }
@@ -295,7 +296,7 @@ export class Slide {
     if (o) this.bore = [o.x * 0.98, o.y * 0.98]
     this.bore ||= [0, -EGG]
     const heart = Math.pow(max(0, sin(t * (2.2 + this.fear * 3.4))), 12) * (0.4 + this.fear)
-    p.egg.use(common).set({ uEgg: [...this.eggNow, EGG - 0.12, b.coat / b.coats], uC: c, uD: d, uCells: i, uTags: [run.now, run.next, clamp(1 - run.reload / 0.3), this.aim], uBore: [...this.bore, h ? (h.head.alive ? clamp((h.reach - 0.97) / 0.03) : 0.8) : 0, 0], uLook: [b.awake('cilia').length, b.coats, max(this.beat, heart), this.fear] })
+    p.egg.use(common).set({ uEgg: [...this.eggNow, EGG - 0.12, b.coat / b.coats], uC: c, uD: d, uCells: i, uTags: [run.now, run.next, clamp(1 - run.reload / max(0.3, run.loading)), this.aim], uBore: [...this.bore, h ? (h.head.alive ? clamp((h.reach - 0.97) / 0.03) : 0.8) : 0, 0], uLook: [b.awake('cilia').length, b.coats, max(this.beat, heart), this.fear] })
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
   /** A cell that could be: what it would become is to be seen in it. */
