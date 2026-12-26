@@ -76,7 +76,7 @@ export class Sound {
       else if (e.type === 'crack') for (let i = 0; i < 4; i++) this.tone(2300 + random() * 3400, 1900 + random() * 2000, 0.05 + random() * 0.07, 0.07, { at: i * 0.013, type: 'triangle', pan: p })
       else if (e.type === 'slip') this.hiss(500, 1500, 0.14, 0.08, { q: 4, pan: p })
       else if (e.type === 'swap') { this.pluck(this.note(4), 0.09, 0, this.sfx, 0.3); this.pluck(this.note(6), 0.09, 0.07, this.sfx, 0.3) }
-      else if (e.type === 'sting') { this.hiss(700, 5200, 0.10, 0.20, { q: 2.2, pan: p }); this.tone(900, 240, 0.09, 0.09, { type: 'triangle', pan: p }) }
+      else if (e.type === 'sting') { this.hiss(700, 5200, 0.12, 0.42, { q: 1.6, pan: p }); this.tone(900, 240, 0.10, 0.15, { type: 'triangle', pan: p }) }
       else if (e.type === 'eat') { this.tone(300, 82, 0.20, 0.30, { pan: p }); this.hiss(380, 900, 0.12, 0.12, { q: 5, at: 0.07, pan: p }) }
       else if (e.type === 'dazzle') for (let i = 0; i < 6; i++) this.pluck(this.note(5 + i) + 12, 0.055, i * 0.035, this.notes, 2.2, (i % 2) * 0.8 - 0.4)
       else if (e.type === 'numb') this.tone(340, 180, 0.35, 0.10, { type: 'triangle' })
@@ -90,7 +90,7 @@ export class Sound {
       else if (e.type === 'turned') { [15, 12, 8, 3].forEach((n, i) => this.pluck(n, 0.10, i * 0.13, this.notes, 1.8, p)); this.hiss(1400, 260, 0.7, 0.07, { q: 2, pan: p }) }
       else if (e.type === 'home') { [0, 7, 12, 16, 24].forEach((n, i) => this.pluck(n, 0.12, i * 0.035, this.notes, 2.4)); this.tone(98, 73.4, 0.5, 0.22) }
       else if (e.type === 'lost') [12, 10, 7, 3, 0, -5].forEach((n, i) => this.pluck(n, 0.13, 0.35 + i * 0.36, this.notes, 3))
-      else if (e.type === 'hatched') [0, 4, 7, 9, 12, 14, 16, 19, 21, 24, 28].forEach((n, i) => this.pluck(n + (i > 6 ? 0 : 0), 0.12, i * 0.11, this.notes, 3.5, Math.sin(i) * 0.6))
+      else if (e.type === 'hatched') { [0, 4, 7, 9, 12, 14, 16, 19, 21, 24, 28].forEach((n, i) => this.pluck(n, 0.17, i * 0.11, this.notes, 3.5, Math.sin(i) * 0.6)); for (const n of [-12, 0, 7, 16]) this.tone(hz(n), hz(n), 4.5, 0.13, { attack: 0.9, type: n < 0 ? 'sine' : 'triangle', to: this.pads }); this.hiss(200, 2600, 1.4, 0.16, { q: 0.8, attack: 0.5 }) }
       else if (e.type === 'generation') { this.hiss(120, 520, 1.6, 0.10, { q: 0.9, attack: 0.8 }); this.bar = 0 }
     }
   }

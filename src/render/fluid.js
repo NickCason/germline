@@ -18,10 +18,12 @@ const GRAD_F = `uniform sampler2D uP,uV;in vec2 vUv;out vec4 o;void main(){vec2 
 
 const MOST = 512
 export class Fluid {
-  constructor(gl) {
-    this.gl = gl
+  static programs(gl) {
     const P = (f, n) => new Program(gl, QUAD, f, n)
-    this.p = { push: new Program(gl, SPLAT_V, PUSH_F, 'push'), stain: new Program(gl, SPLAT_V, STAIN_F, 'stain'), advect: P(ADVECT_F, 'advect'), curl: P(CURL_F, 'curl'), swirl: P(SWIRL_F, 'swirl'), div: P(DIV_F, 'div'), press: P(PRESS_F, 'press'), grad: P(GRAD_F, 'grad') }
+    return { push: new Program(gl, SPLAT_V, PUSH_F, 'push'), stain: new Program(gl, SPLAT_V, STAIN_F, 'stain'), advect: P(ADVECT_F, 'advect'), curl: P(CURL_F, 'curl'), swirl: P(SWIRL_F, 'swirl'), div: P(DIV_F, 'div'), press: P(PRESS_F, 'press'), grad: P(GRAD_F, 'grad') }
+  }
+  constructor(gl, programs = Fluid.programs(gl)) {
+    this.gl = gl; this.p = programs
     this.vao = gl.createVertexArray(); this.buf = gl.createBuffer(); this.data = new Float32Array(MOST * 12); this.n = 0
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW)
     for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 48, i * 16); gl.vertexAttribDivisor(i, 1) }

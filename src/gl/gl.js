@@ -104,6 +104,12 @@ export class Program {
   }
 }
 
+/** Waits until the browser has compiled them all, and leaves the page alone meanwhile. Whatever asks the card a question before that has to wait for every one of them. */
+export async function compiled(programs, most = 15000) {
+  const t = performance.now()
+  while (performance.now() - t < most && programs.some((p) => !p.ready())) await new Promise((r) => setTimeout(r, 12))
+}
+
 const FORMATS = {
   r8: ['R8', 'RED', 'UNSIGNED_BYTE'],
   rg8: ['RG8', 'RG', 'UNSIGNED_BYTE'],

@@ -2,13 +2,13 @@
 
 /** What a new cell can become. what: one line for whoever has to choose. most: how many of it make sense. */
 export const ORGANS = {
-  gland: { name: 'Gland', what: 'Fires tags faster.', most: 3 },
+  gland: { name: 'Gland', what: 'Reloads faster.', most: 3 },
   sting: { name: 'Stinger', what: 'Harpoons one cell near the egg every few seconds.', most: 4 },
   cilia: { name: 'Cilia', what: 'Beat a current that slows the chain on its last lap.', most: 3 },
   eater: { name: 'Eater', what: 'Swallows whoever comes close behind the head.', most: 3 },
   light: { name: 'Light', what: 'A reaction of three or more stops the chain.', most: 3 },
   drum: { name: 'Drum', what: 'When ends slam, pairs beside them burst too.', most: 1 },
-  nerve: { name: 'Nerve', what: 'Every sixth tag suits any kind.', most: 3 },
+  nerve: { name: 'Nerve', what: 'Every sixth shot fits any kind.', most: 3 },
   ink: { name: 'Ink', what: 'Bursts stain: the ends are more often alike.', most: 3 },
   jelly: { name: 'Jelly', what: 'One more coat to bore through.', most: 3 },
   plain: { name: 'Plain cell', what: 'Does nothing yet. It can be lost instead of another.', most: 9 }

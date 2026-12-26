@@ -14,14 +14,19 @@ const LIGHT = [[0.85, 1.0, 1.15], [0.75, 1.15, 1.05], [0.8, 1.3, 0.8], [1.2, 1.2
 const { min, max, abs, sin, cos, atan2, hypot, PI, exp, random } = Math, mix = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => min(b, max(a, x))
 
 export class Slide {
-  constructor(gl, canvas) {
-    Object.assign(this, { gl, canvas, t: 0, bits: [], threads: [], homing: [], shake: 0, flash: [0, 0, 0], beat: 0, iris: { x: 0.5, y: 0.5, r: 0.02, soft: 0.004, to: 2.2 }, gaze: [0, 0], eye: { x: 0, y: 0, k: 1 }, want: null, eggAt: [0, 0], eggNow: [0, 0], tint: [...LIGHT[0]], grain: GRAIN[0], fear: 0, shown: 0, cells: new Float32Array(CELLS * 16), small: new Float32Array(BITS * 8), lines: new Float32Array(THREADS * 8), aim: 0, spikes: 26, dim: 1 })
+  /** Everything the card has to compile first. */
+  static programs(gl) {
     const P = (v, f, n) => new Program(gl, v, f, n)
-    this.p = { cell: P(S.CELL_V, S.CELL_F, 'cell'), head: P(S.HEAD_V, S.HEAD_F, 'head'), egg: P(S.EGG_V, S.EGG_F, 'egg'), bit: P(S.BIT_V, S.BIT_F, 'bit'), thread: P(S.THREAD_V, S.THREAD_F, 'thread'), deep: P(QUAD, S.DEEP_F, 'deep'), way: P(S.WAY_V, S.WAY_F, 'way'), dustStep: P(QUAD, S.DUST_STEP_F, 'dustStep'), dust: P(S.DUST_V, S.DUST_F, 'dust'), down: P(QUAD, S.DOWN_F, 'down'), up: P(QUAD, S.UP_F, 'up'), last: P(QUAD, S.LAST_F, 'last'), copy: P(QUAD, S.COPY_F, 'copy'), strand: P(S.THREAD_V, S.STRAND_F, 'strand'), medusa: Medusa.program(gl) }
+    return { water: Fluid.programs(gl), cell: P(S.CELL_V, S.CELL_F, 'cell'), head: P(S.HEAD_V, S.HEAD_F, 'head'), egg: P(S.EGG_V, S.EGG_F, 'egg'), bit: P(S.BIT_V, S.BIT_F, 'bit'), thread: P(S.THREAD_V, S.THREAD_F, 'thread'), deep: P(QUAD, S.DEEP_F, 'deep'), way: P(S.WAY_V, S.WAY_F, 'way'), dustStep: P(QUAD, S.DUST_STEP_F, 'dustStep'), dust: P(S.DUST_V, S.DUST_F, 'dust'), down: P(QUAD, S.DOWN_F, 'down'), up: P(QUAD, S.UP_F, 'up'), last: P(QUAD, S.LAST_F, 'last'), copy: P(QUAD, S.COPY_F, 'copy'), strand: P(S.THREAD_V, S.STRAND_F, 'strand'), medusa: Medusa.program(gl) }
+  }
+  constructor(gl, canvas, programs = Slide.programs(gl)) {
+    Object.assign(this, { gl, canvas, t: 0, bits: [], threads: [], homing: [], shake: 0, flash: [0, 0, 0], beat: 0, iris: { x: 0.5, y: 0.5, r: 0.02, soft: 0.004, to: 2.2 }, gaze: [0, 0], eye: { x: 0, y: 0, k: 1 }, want: null, eggAt: [0, 0], eggNow: [0, 0], tint: [...LIGHT[0]], grain: GRAIN[0], fear: 0, shown: 0, cells: new Float32Array(CELLS * 16), small: new Float32Array(BITS * 8), lines: new Float32Array(THREADS * 8), aim: 0, spikes: 26, dim: 1 })
+    const { water, ...rest } = programs
+    this.p = rest
     this.kin = [] // those who hatched before: they drift far below, out of focus
     this.child = null // the one that is hatching now
     this.album = null // all of them at once, instead of everything else
-    this.fluid = new Fluid(gl)
+    this.fluid = new Fluid(gl, water)
     this.none = gl.createVertexArray()
     this.vCell = this._vao(this.cells.byteLength, [4, 4, 4, 4], 1); this.vBit = this._vao(this.small.byteLength, [4, 4], 1); this.vLine = this._vao(this.lines.byteLength, [4, 4], 1)
     const d = new Float32Array(DUST * DUST * 4); for (let i = 0; i < d.length; i += 4) { d[i] = random(); d[i + 1] = random(); d[i + 2] = random() < 0.72 ? (random() - 0.5) * 0.3 : (random() < 0.5 ? -1 : 1) * (0.35 + random() * 0.65); d[i + 3] = random() }

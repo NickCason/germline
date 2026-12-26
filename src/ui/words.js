@@ -15,13 +15,14 @@ export const GROWN = {
   toxin: ['poison', 'burst one close to your egg and a cell of yours goes numb']
 }
 const verb = (g) => (g === 'shy' || g === 'divider' ? '' : 'grown ')
-export function generation(gen, news, arms, captives, known) {
+/** known: how a captive is freed; told: that those who outlive the others have the children. */
+export function generation(gen, news, arms, captives, known, told) {
   const who = `<b>${nth(gen)} generation.</b> `, two = (arms > 1 ? 'Two chains this time. ' : '') + (captives ? (captives > 1 ? 'They have two of yours with them. ' : 'They have one of yours with them. ') : '')
   if (captives && !known) return `${who}${two}<b>Burst a cell right beside ${captives > 1 ? 'one of them' : 'it'} and it comes home.</b>`
   if (!news) return who + (two || 'They have changed little.')
   const [has, means] = GROWN[news.gene], share = Math.max(1, Math.round(news.share * 10)), was = Math.round(news.was * 10)
   if (news.new) return `${who}${two}Some of them have ${verb(news.gene)}${has}: ${means}.`
-  return `${who}${two}${TEN[share]} in ten have ${verb(news.gene)}${has}${was < share && was > 0 ? `, up from ${TEN[was].toLowerCase()}` : ''}. Those were the ones that outlived the others: ${means}.`
+  return `${who}${two}${TEN[share]} in ten have ${verb(news.gene)}${has}${was < share && was > 0 ? `, up from ${TEN[was].toLowerCase()}` : ''}${told ? '' : '. Those were the ones that outlived the others'}: ${means}.`
 }
 
 export const HINTS = {
@@ -46,6 +47,8 @@ export const home = (organ) => `<b>It is home.</b> ${{ plain: 'One more to stand
 export const turned = 'It held out as long as it could. <b>Now it is one of them.</b>'
 export const breach = () => '<b>It is through.</b> Every ten that follow it cost you a cell. Burst them while they pour in!'
 export const healed = (fact, kind) => `<b>What got in stays in.</b> From now on your line knows the ${COLOUR[kind] || ''} ones: two of them are enough. ${fact}`
+
+export const onward = () => ` <i>${touch() ? 'Touch the slide' : 'Click'} to go on.</i>`
 
 /** What one sees in a medusa, and why. */
 const SEEN = { sting: 'long threads that sting', cilia: 'combs that break the light into colours', eater: 'a frilled mouth', light: 'a lamp at the tip of every arm', drum: 'stones to hear with', nerve: 'a ring of nerve that sparks', ink: 'a stomach dark with ink', jelly: 'a thick bell' }

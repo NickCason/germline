@@ -1,5 +1,5 @@
 // Puts it together: the slide, the run, whoever plays it, and the line of words under the picture.
-import { context } from './gl/gl.js'
+import { context, compiled } from './gl/gl.js'
 import { Slide } from './render/slide.js'
 import { Run, HATCH, ORGANS, heir } from './game/run.js'
 import { Medusa, name } from './render/medusa.js'
@@ -15,8 +15,8 @@ const $ = (id) => document.getElementById(id), canvas = $('gl'), { min, max, hyp
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('germline.' + k)); v === null ? localStorage.removeItem('germline.' + k) : localStorage.setItem('germline.' + k, JSON.stringify(v)) } catch { return null } }
 
 class App {
-  constructor(gl) {
-    this.slide = new Slide(gl, canvas)
+  constructor(gl, programs) {
+    this.slide = new Slide(gl, canvas, programs)
     this.slide.calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     this.slide.back = (organ) => { this.sound.hear([{ type: 'home' }]); this.learned.add('captive'); store('learned', [...this.learned]); if (this.run.state === 'chain') this.say(W.home(organ), 5) }
     this.sound = new Sound(store('sound') !== false)
@@ -38,7 +38,9 @@ class App {
     if (location.search.includes('watch')) this.watch(new URLSearchParams(location.search).get('watch') || 'sharp') // it plays by itself
   }
 
-  watch(player) { this.titled = false; document.body.classList.remove('fresh'); this.bot = new Bot(this.run, player, (Math.random() * 1e6) | 0) }
+  /** The title makes room. */
+  begun() { if (!this.titled) return; this.titled = false; document.body.classList.remove('fresh'); this.ruler() }
+  watch(player) { this.begun(); this.bot = new Bot(this.run, player, (Math.random() * 1e6) | 0) }
 
   // -------------------------------------------------- lines
 
@@ -203,7 +205,7 @@ class App {
     canvas.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') this.pointer = null })
     addEventListener('pointerdown', () => this.sound.wake(), true); addEventListener('keydown', () => this.sound.wake(), true)
     canvas.addEventListener('pointerdown', (e) => {
-      if (this.titled) { this.titled = false; document.body.classList.remove('fresh') }
+      this.begun()
       this.pointer = at(e); this.kind = e.pointerType
       if (e.button === 2) return this.run.swap()
       if (this.run.state === 'healing' && this.wait < -1.2) return this.run.go()
@@ -218,7 +220,7 @@ class App {
     addEventListener('keydown', (e) => {
       if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); this.run.swap() }
       if (e.key.startsWith('Arrow') && $('page').hidden && this.run.state === 'chain') { e.preventDefault(); this.along(e.key) }
-      if (e.key === 'Enter' && $('page').hidden && e.target.tagName !== 'BUTTON') { if (this.titled) { this.titled = false; document.body.classList.remove('fresh') } if (this.run.state === 'healing' && this.wait < -1.2) this.run.go(); else if (this.cursor) this.fire() }
+      if (e.key === 'Enter' && $('page').hidden && e.target.tagName !== 'BUTTON') { this.begun(); if (this.run.state === 'healing' && this.wait < -1.2) this.run.go(); else if (this.cursor) this.fire() }
       if (this.buds && '123'.includes(e.key)) this.choose(+e.key - 1)
       if (e.key === 'Enter' && !$('page').hidden && e.target.tagName !== 'BUTTON') $('page').querySelector('.go')?.click()
       if (e.key === 'Escape') this.shut ? this.shut() : this.reading ? ((this.reading = false), this.page(null)) : this.rest()
@@ -229,7 +231,7 @@ class App {
   along(key) {
     const { run } = this, C = run.chains.filter((c) => c.links.length), c = this.cursor || { lane: C[0]?.lane, s: C[0]?.head.s }
     if (!C.length) return
-    if (this.titled) { this.titled = false; document.body.classList.remove('fresh') }
+    this.begun()
     if (key === 'ArrowUp' || key === 'ArrowDown') { const o = C.find((x) => x.lane !== c.lane); if (o) (c.lane = o.lane), (c.id = null) }
     const L = run.chains[c.lane].links; let i = L.findIndex((l) => l.id === c.id)
     if (i < 0) i = this.close(L, c.s); else if (key === 'ArrowRight') i--; else if (key === 'ArrowLeft') i++
@@ -285,7 +287,7 @@ class App {
     slide.want = wide ? { x: (X[2] + r - 7.4) / 2 + 0.4, y: 0.9, k: min(F.W / (X[2] + r + 9.6), F.H / 9.5) } : { x: 0, y: 3.9, k: F.W / (3 * gap + 0.8) }
     slide.eggAt = [wide ? -4.4 : 0, 0]
     $('buds').replaceChildren(...this.buds.map((b, i) => { const e = document.createElement('button'), o = ORGANS[b.organ], has = run.brood.has(b.organ); e.className = 'bud'; e.innerHTML = `<b>${has && b.organ !== 'plain' ? 'Another ' + o.name.toLowerCase() : o.name}</b><span>${o.what}</span>`; e.onclick = () => this.choose(i); e.onpointerenter = () => (b.on = true); e.onpointerleave = () => (b.on = false); return e }))
-    this.say(`<b>You held it.</b> Your egg divides. What should the new cell become?`)
+    this.say(`<b>You held it.</b> Your egg divides. What should the new cell become?${run.gen === 1 ? ' <b>What you choose is what will hatch.</b>' : ''}`)
   }
   choose(k) {
     const b = this.buds?.[k]
@@ -302,14 +304,14 @@ class App {
   hear(events) {
     const { run, slide } = this
     for (const e of events) {
-      if (e.type === 'generation') { this.keep(); this.ruler(); if (run.gen > 1) this.say(W.generation(e.gen, e.news, e.arms, e.captives, this.learned.has('captive')), e.captives ? 8 : 4); this.idle = 0 }
+      if (e.type === 'generation') { this.keep(); this.ruler(); if (run.gen > 1) this.say(W.generation(e.gen, e.news, e.arms, e.captives, this.learned.has('captive'), this.learned.has('outlived')), e.captives ? 8 : 4), e.news && !e.news.new && (!e.captives || this.learned.has('captive')) && (this.learned.add('outlived'), store('learned', [...this.learned])); this.idle = 0 }
       if (e.type === 'quorum' && e.cause === 'tag') { this.idle = 0; if (run.gen === 1) this.hint('gap') }
       if (e.type === 'quorum' && e.depth === 2) this.hint('chain')
       if (e.type === 'quorum' && e.depth > 2) this.count(e)
       if (e.type === 'swap') this.learned.add('swap')
       if (e.type === 'turned') this.say(W.turned, 4)
       if (e.type === 'breach') { this.say(W.breach(), 3); this.hush(0.9); this.through = e.kind }
-      if (e.type === 'clear') { this.hush(0.7); this.wait = 1.15; if (!e.held) this.say(W.healed(W.FACTS[(store('facts') || 0) % W.FACTS.length], this.through), 9), store('facts', (store('facts') || 0) + 1), (this.wait = 0) }
+      if (e.type === 'clear') { this.hush(0.7); this.wait = 1.15; if (!e.held) this.say(W.healed(W.FACTS[(store('facts') || 0) % W.FACTS.length], this.through) + (store('facts') ? '' : W.onward()), 9), store('facts', (store('facts') || 0) + 1), (this.wait = 0) }
       if (e.type === 'lost') { this.hush(2.5); this.keep(); this.ending = 2.6; slide.iris.to = -0.02; this.say('') }
       if (e.type === 'hatched') this.hatch()
     }
@@ -352,7 +354,7 @@ class App {
     if (this.rebuild) { this.rebuild = false; if (run.state === 'chain') this.refit(); else if (this.buds) this.divide() }
     // between two chains
     if (run.state === 'divide' && !this.buds && (this.wait -= real) < 0) this.divide()
-    if (run.state === 'healing' && (this.wait -= real) < -5.5) run.go()
+    if (run.state === 'healing' && (this.wait -= real) < -9.5) run.go()
     if (this.ending > 0 && (this.ending -= real) <= 0) this.end()
     if (run.state === 'chain') { this.idle = (this.idle || 0) + dt; if (this.idle > 7 && run.gen < 3) this.hint('swap'); if (run.boring) this.hint('coat') }
     // looking and aiming
@@ -392,10 +394,15 @@ class App {
 }
 
 async function start() {
-  const gl = context(canvas)
-  if (!gl) { $('caption').textContent = 'This slide needs a graphics card, and your browser can’t reach one right now (WebGL 2). Another browser or another device will do.'; return }
+  // The title is there first; a browser that has to wake its graphics card can take seconds over it.
   await Promise.race([document.fonts.load('400 40px Literata'), new Promise((r) => setTimeout(r, 2500))])
-  const app = (window.app = new App(gl))
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)))
+  const gl = context(canvas)
+  if (!gl) { $('caption').className = ''; $('caption').textContent = 'This slide needs a graphics card, and your browser can’t reach one right now (WebGL 2). Another browser or another device will do.'; return }
+  const programs = Slide.programs(gl), { water, ...rest } = programs
+  await compiled([...Object.values(water), ...Object.values(rest)])
+  $('caption').className = ''
+  const app = (window.app = new App(gl, programs))
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); const n = +(sessionStorage.getItem('gl-lost') || 0); if (n < 3) { sessionStorage.setItem('gl-lost', n + 1); setTimeout(() => location.reload(), 700) } })
   let last = performance.now()
   const loop = (now) => {
