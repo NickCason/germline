@@ -1,19 +1,26 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
-    <meta name="theme-color" content="#1b1730" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Germline" />
-    <link rel="icon" type="image/svg+xml" href="/germline/icons/source.svg" />
-    <link rel="apple-touch-icon" href="/germline/icons/apple-touch-icon.png" />
-    <title>Germline</title>
-  </head>
-  <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Germline</title>
+<meta name="description" content="Two lines of descent on one microscope slide. One of them is yours. Keep it going.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Germline">
+<link rel="icon" type="image/svg+xml" href="/icons/source.svg">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/font/literata.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="gl" tabindex="0" aria-label="The slide. A chain of cells winds towards an egg; tap its cells to make three alike."></canvas>
+<header id="title"><h1>Germline</h1><p id="lead"></p></header>
+<div id="buds"></div>
+<footer id="strip"><p id="caption" aria-live="polite"></p><div id="side"><canvas id="scale" aria-hidden="true"></canvas><div id="tools"></div></div></footer>
+<div id="page" hidden></div>
+<script type="module" src="/src/main.js"></script>
+</body>
 </html>

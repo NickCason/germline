@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>lab</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;display:block}</style><canvas id="c"></canvas>
+<script type="module">
+import { context } from './src/gl/gl.js'
+import { Slide } from './src/render/slide.js'
+import { Run } from './src/game/run.js'
+import { Bot } from './src/game/bot.js'
+import { field } from './src/game/path.js'
+const q = new URLSearchParams(location.search), c = document.getElementById('c'), gl = context(c), w = innerWidth, h = innerHeight, d = devicePixelRatio
+c.width = w * d; c.height = h * d
+const F = field(w, h), run = (window.run = new Run({ seed: +(q.get('seed') || 5), field: F, gen: +(q.get('gen') || 1) })), slide = (window.slide = new Slide(gl, c)), bot = new Bot(run, q.get('p') || 'decent', 3)
+slide.shape(c.width, c.height, F); slide.iris.r = 2.2
+window.organs = (l) => l.forEach((o) => run.brood.add(o, 1))
+/** Lets s seconds go by, in even steps, with a picture for each; the bot plays or not. */
+window.go = (s, play = true, look = null) => { for (let i = 0; i < s * 60; i++) { if (play) bot.step(1 / 60); run.step(1 / 60); const e = run.heard(); slide.feel(run, e); const f = run.flights[0]; if (f) { const l = run.chains[f.lane].links.find((l) => l.id === f.id); if (l?.vis) slide.aim = Math.atan2(l.vis.y, l.vis.x) } slide.draw(run, 1 / 60, { look }) } gl.finish(); return { gen: run.gen, state: run.state, n: run.chains.map((c) => c.links.length), err: gl.getError() } }
+window.READY = true
+</script></html>

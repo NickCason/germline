@@ -1,0 +1,193 @@
+// One line of yours against one line of theirs, generation by generation. The rules; no picture and no sound. Whatever happens is put into `events` for whoever draws and plays it.
+import { Rng } from './rng.js'
+import { grooves } from './path.js'
+import { Chain, GENE, QUORUM } from './chain.js'
+import { Strain } from './strain.js'
+import { Brood, ORGANS } from './brood.js'
+
+export const HATCH = 10 // generations until it hatches
+export const BITE = 12 // of those who pour in, every so many cost a cell
+/** What generation g is up against: how many cells, how many kinds, how far they roll in at once, how long the head would then take for the whole way if nobody did anything, how many chains. */
+export function plan(g) {
+  const past = Math.max(0, g - HATCH)
+  return {
+    cells: Math.round(TUNE.cells + TUNE.more * g + past * 4),
+    kinds: TUNE.kinds[Math.min(g, TUNE.kinds.length) - 1],
+    rush: Math.min(0.62, TUNE.rush + 0.012 * g),
+    cross: Math.max(34, TUNE.slow * Math.pow(TUNE.faster, g - 1)),
+    arms: [5, 7, 8, 10].includes(g) || (g > 10 && g % 3 > 0) ? 2 : 1
+  }
+}
+/** Found with tools/players.mjs: how far three players made of code come. slow: seconds to the egg at first; faster: each generation; spur: how strongly the other line answers to being beaten far out. */
+export const TUNE = { cells: 46, more: 11, rush: 0.45, slow: 70, faster: 0.955, twin: 0.85, alike: 0.12, kinds: [3, 4, 5, 5, 5, 5, 6], spur: 0.3 }
+
+export class Run {
+  constructor({ seed = 1, field, gen = 1, brood = null, strain = null } = {}) {
+    this.rng = new Rng(seed)
+    Object.assign(this, { seed, field, gen, brood: brood || new Brood(), strain: strain || new Strain(this.rng), events: [], state: 'chain', t: 0, flights: [], burst: 0, best: 0, tags: 0, reload: 0, count: 0 })
+    this.start()
+  }
+  grooves() { return grooves(this.field, this.seed * 31 + this.gen, this.plan.arms) }
+  say(type, o = {}) { this.events.push({ type, ...o }) }
+
+  // -------------------------------------------------- generations
+
+  start() {
+    const p = (this.plan = plan(this.gen)), ways = this.grooves()
+    // A chain that was beaten far out leaves only its most vigorous cells to breed; one that got through has no need to be.
+    const vigour = this.strain.vigour, cells = this.strain.breed(Math.round(p.cells * Math.pow(vigour, 0.7)), p.kinds, this.gen, TUNE.alike)
+    this.far = 0
+    this.chains = ways.map((path, lane) => {
+      const c = new Chain(path, cells.filter((_, i) => i % ways.length === lane), (path.length / (p.cross * (ways.length > 1 ? TUNE.twin : 1))) * Math.pow(vigour, 0.6), { lane, headKind: this.rng.int(p.kinds), rush: p.rush })
+      c.kinds = p.kinds
+      return c
+    })
+    this.state = 'chain'
+    this.flights = []
+    this.since = 0
+    this.brood.coat = this.brood.coats
+    this.kinds = p.kinds
+    this.now = this._tag(); this.next = this._tag()
+    this.say('generation', { gen: this.gen, news: this.strain.news, arms: p.arms })
+  }
+  /** Which kind comes next: one that is there, not the same for ever, and more often one of those that have come far. */
+  _tag() {
+    this.count++
+    const nerve = this.brood.awake('nerve').length
+    if (nerve && this.count % (7 - nerve) === 0) return -1
+    const near = Array(this.kinds).fill(0.35)
+    for (const c of this.chains) c.links.forEach((l, i) => { if (l.s > 0 && i < 26) near[l.kind] += 1 })
+    return this.rng.weighted(near.map((_, k) => k), (k) => Math.sqrt(near[k]) * (k === this.now && k === this.next ? 0.15 : k === this.next ? 0.6 : 1))
+  }
+  swap() { if (this.state === 'chain') { [this.now, this.next] = [this.next, this.now]; this.say('swap') } }
+
+  // -------------------------------------------------- what the player does
+
+  get ready() { return this.state === 'chain' && this.reload <= 0 }
+  quorum(kind) { return this.brood.knows[kind] ? 2 : QUORUM }
+  /** The kind a tag would give this cell. The white one suits whatever makes the most of it. */
+  suits(lane, i, tag = this.now) {
+    if (tag >= 0) return tag
+    const c = this.chains[lane]
+    let best = c.links[i]?.kind ?? 0, most = -1
+    for (const j of [i - 1, i + 1]) { const k = c.links[j]?.kind; if (k === undefined) continue; const n = c.foresee(i, k, this.quorum(k)).flat().length; if (n > most) (most = n), (best = k) }
+    return best
+  }
+  foresee(lane, i, tag = this.now) { const k = this.suits(lane, i, tag); return this.chains[lane].foresee(i, k, this.quorum(k)) }
+  /** Fires the loaded tag at a cell. It flies there, wherever the cell goes. */
+  tap(lane, i) {
+    const c = this.chains[lane]?.links[i]
+    if (!this.ready || !c || c.s < 0 || c.doom) return false
+    const p = this.chains[lane].path.at(c.s), far = Math.hypot(p.x, p.y)
+    this.flights.push({ lane, id: c.id, tag: this.now, t: 0, time: 0.10 + far / 95 })
+    this.say('fire', { lane, id: c.id, tag: this.now, time: 0.10 + far / 95 })
+    this.now = this.next; this.next = this._tag()
+    this.reload = [0.34, 0.24, 0.17, 0.13][Math.max(0, this.brood.awake('gland').length - 1)]
+    this.tags++
+    return true
+  }
+
+  // -------------------------------------------------- time
+
+  step(dt) {
+    this.t += dt
+    this.reload -= dt
+    if (this.state !== 'chain') return
+    this.since += dt
+    const b = this.brood
+    for (const c of b.cells) c.numb = Math.max(0, c.numb - dt)
+    for (const f of this.flights) if ((f.t += dt) >= f.time) this._land(f)
+    this.flights = this.flights.filter((f) => f.t < f.time)
+    let boring = false
+    for (const c of this.chains) {
+      const L = c.path.length, cilia = b.awake('cilia').length, close = Math.max(0, Math.min(1, (c.head.s - (L - 24)) / 14))
+      c.shock = b.awake('drum').length > 0
+      if (c.head.alive) c.slow = 1 - close * (1 - [1, 0.70, 0.55, 0.45][cilia])
+      if (c.links.length) c.step(dt)
+      if (c.head.alive && c.head.s > L - 0.05) { const back = c.head.s - (L - 0.05); c.head.s -= back; c.head.v = Math.min(0, c.head.v); if (c.links.length) { boring = true; this.bored = c } }
+      if (c.links.length && c.head.alive) this.far = Math.max(this.far, c.reach)
+      this._hear(c)
+    }
+    this._organs(dt)
+    if (boring) {
+      b.coat -= dt / 2.4
+      if (b.coat <= 0) this._breach(this.bored)
+      if (this.state !== 'chain') return
+    } else b.coat = Math.min(b.coats, b.coat + dt * 0.06)
+    this.boring = boring
+    if (this.chains.every((c) => !c.links.length) && !this.flights.length) this._clear()
+  }
+  _land(f) {
+    const c = this.chains[f.lane], i = c.links.findIndex((l) => l.id === f.id)
+    if (i < 0) return this.say('miss', { lane: f.lane })
+    const k = this.suits(f.lane, i, f.tag)
+    c.tag(i, k, this.quorum(k))
+  }
+  _hear(c) {
+    for (const e of c.heard()) {
+      e.lane = c.lane
+      if (e.type === 'burst') {
+        this.burst++
+        const i = c.links.findIndex((l) => l.s < e.s), f = c.links[i - 1], r = c.links[i], ink = this.brood.awake('ink').length
+        if (ink && f && r && f.open && f.kind !== r.kind && !f.doom && !r.doom && !f.inked && this.rng.chance(0.16 * ink)) { f.inked = true; const from = f.kind; f.kind = r.kind; this.say('shift', { lane: c.lane, id: f.id, from, kind: f.kind, ink: true }) }
+        if (e.genes & GENE.toxin) { const p = c.path.at(e.s); if (Math.hypot(p.x, p.y) < 7) { const o = this.brood.cells.filter((x) => !x.lost && x.organ !== 'plain' && x.id > 0); if (o.length) { const x = this.rng.pick(o); x.numb = 5; this.say('numb', { cell: x.id }) } } }
+      }
+      if (e.type === 'in' && e.n % BITE === 0) { this._eaten(e.kind); if (this.state !== 'chain') return }
+      if (e.type === 'quorum') { this.best = Math.max(this.best, e.depth); const light = this.brood.awake('light').length; if (e.depth === 3 && light) { c.hold = Math.max(c.hold, 1.1 + 0.7 * light); this.say('dazzle', { lane: c.lane }) } }
+      this.events.push(e)
+    }
+  }
+  _organs(dt) {
+    const b = this.brood, at = (c, i) => c.path.at(c.links[i].s), most = (test) => { let best = null; for (const c of this.chains) for (let i = 0; i < c.links.length; i++) { const l = c.links[i]; if (l.s < 1 || l.doom || l.genes & GENE.slime) continue; const p = at(c, i), d = Math.hypot(p.x, p.y); if (test(d, l, i) && (!best || c.path.length - l.s < best.left)) best = { c, i, d, left: c.path.length - l.s, x: p.x, y: p.y } } return best }
+    for (const o of b.cells) {
+      if (o.lost || o.numb > 0 || (o.wait -= dt) > 0) continue
+      if (o.organ === 'sting') { const m = most((d) => d < 9.5); if (m) { o.wait = 3.4; const id = m.c.links[m.i].id; m.c.strike(m.i, 'sting'); this.say('sting', { cell: o.id, lane: m.c.lane, id, x: m.x, y: m.y }) } }
+      if (o.organ === 'eater') { const m = most((d, l, i) => d < 5.2); if (m) { o.wait = 2.5; const id = m.c.links[m.i].id; m.c.strike(m.i, 'eaten'); this.say('eat', { cell: o.id, lane: m.c.lane, id, x: m.x, y: m.y }) } }
+    }
+  }
+
+  // -------------------------------------------------- the end of a chain
+
+  _reckon(through = false) { this.strain.reckon(this.chains.flatMap((c) => c.dead), this.chains.flatMap((c) => c.links), Math.max(...this.chains.map((c) => c.t)), through) }
+  _clear() {
+    const held = this.chains.every((c) => c.head.alive)
+    this.strain.vigour = Math.max(0.8, Math.min(2.4, this.strain.vigour * (held ? 1 + TUNE.spur * Math.max(-0.35, (0.82 - this.far) / 0.4) : 0.88)))
+    this._reckon()
+    this.say('clear', { gen: this.gen, held })
+    if (held || this.gen === HATCH) this._divide()
+    else this.state = 'healing'                                                    // no new cell this time: it has to close the wound
+  }
+  /** The head is through. One cell is lost at once, and what is left of the chain pours in after it: every so many cost another. What got in is remembered. */
+  _breach(c) {
+    const kind = c.headKind, knew = !!this.brood.knows[kind]
+    this.brood.knows[kind] = (this.brood.knows[kind] || 0) + 1
+    this.say('breach', { lane: c.lane, kind, knew })
+    c.enter()
+    this._eaten(kind)
+  }
+  _eaten(kind) {
+    const cell = this.brood.lose(kind)
+    this.say('eaten', { cell: cell?.id, kind })
+    if (cell && this.brood.healthy) return
+    this._reckon(true)
+    this.state = 'lost'
+    this.say('lost', { gen: this.gen })
+  }
+  /** After something got in: on to the next generation. */
+  go() { if (this.state === 'healing') { this.gen++; this.start() } }
+  _divide() {
+    if (this.gen === HATCH) { this.state = 'hatched'; this.say('hatched'); return }
+    this.offer = this.brood.offer(this.rng, this.gen)
+    this.state = 'divide'
+    this.say('divide', { offer: this.offer })
+  }
+  choose(k) {
+    if (this.state !== 'divide' || !this.offer[k]) return
+    const c = this.brood.add(this.offer[k], this.gen)
+    this.say('grown', { cell: c.id, organ: c.organ })
+    this.gen++
+    this.start()
+  }
+  heard() { const e = this.events; this.events = []; return e }
+}
+export { ORGANS }
